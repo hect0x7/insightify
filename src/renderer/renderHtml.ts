@@ -5,6 +5,7 @@ import type {
   Locale,
   NormalizedDiagram,
   RenderOptions,
+  SkinMode,
   ThemeMode,
 } from '../types.js';
 import { createClientScript } from './clientScript.js';
@@ -65,27 +66,13 @@ function renderContextButtonHtml(
 function renderHeaderHtml(
   diagram: NormalizedDiagram,
   messages: I18nMessages,
-  locale: Locale,
-  theme: ThemeMode,
   interactive: boolean,
 ): string {
-  const themeIcon =
-    theme === 'dark'
-      ? UI_ICONS.themeDark
-      : theme === 'light'
-        ? UI_ICONS.themeLight
-        : UI_ICONS.themeAuto;
-  const themeLabelKey =
-    theme === 'dark' ? 'themeDark' : theme === 'light' ? 'themeLight' : 'themeAuto';
-  const themeLabel = messages[themeLabelKey];
-  const themeAriaColon = locale === 'zh' ? '：' : ': ';
-  const themeAriaLabel = `${messages.themeToggleTitle}${themeAriaColon}${themeLabel}`;
-
   const timelineBtnHtml = renderTimelineButtonHtml(diagram, messages, interactive, false);
   const contextBtnHtml = renderContextButtonHtml(diagram, messages, interactive, false);
 
   const headerToolsHtml = interactive
-    ? `<div class="ins-header-tools">${timelineBtnHtml}${contextBtnHtml}<div class="ins-util-group"><button class="ins-util-btn" id="ins-lang-toggle" type="button" data-i18n-title="langToggleTitle" title="${escapeHtml(messages.langToggleTitle)}">${UI_ICONS.globe}<span data-i18n="langToggle">${escapeHtml(messages.langToggle)}</span></button><span class="ins-util-sep" aria-hidden="true"></span><button class="ins-util-btn" id="ins-theme-toggle" type="button" title="${escapeHtml(messages.themeToggleTitle)}" aria-label="${escapeHtml(themeAriaLabel)}">${themeIcon}<span>${escapeHtml(themeLabel)}</span></button></div><button class="ins-btn-export" id="ins-download-btn" type="button" data-i18n-title="downloadHtmlTitle" title="${escapeHtml(messages.downloadHtmlTitle)}">${UI_ICONS.download}<span data-i18n="downloadHtml">${escapeHtml(messages.downloadHtml)}</span></button></div>`
+    ? `<div class="ins-header-tools">${timelineBtnHtml}${contextBtnHtml}<button class="ins-ghost-btn ins-settings-trigger" id="ins-settings-btn" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="ins-settings-popover" data-i18n-title="settingsButtonTitle" data-i18n-aria="settingsButtonTitle" title="${escapeHtml(messages.settingsButtonTitle)}" aria-label="${escapeHtml(messages.settingsButtonTitle)}">${UI_ICONS.settings}</button><button class="ins-btn-export" id="ins-download-btn" type="button" data-i18n-title="downloadHtmlTitle" title="${escapeHtml(messages.downloadHtmlTitle)}">${UI_ICONS.download}<span data-i18n="downloadHtml">${escapeHtml(messages.downloadHtml)}</span></button></div>`
     : '';
 
   return `<header class="ins-header">
@@ -205,7 +192,7 @@ function renderToolbarHtml(
       <button id="ins-zoom-reset" class="ins-zoom-btn ins-zoom-label" type="button" data-i18n-title="zoomReset" title="${escapeHtml(messages.zoomReset)}">100%</button>
       <button id="ins-zoom-in" class="ins-zoom-btn" type="button" data-i18n-title="zoomIn" data-i18n-aria="zoomIn" title="${escapeHtml(messages.zoomIn)}" aria-label="${escapeHtml(messages.zoomIn)}">+</button>
       <span class="ins-zoom-sep" aria-hidden="true"></span>
-      <button id="ins-zoom-fit" class="ins-zoom-btn ins-zoom-fit" type="button" data-i18n="zoomFit" data-i18n-title="zoomFit" title="${escapeHtml(messages.zoomFit)}">${escapeHtml(messages.zoomFit)}</button>
+      <button id="ins-zoom-fit" class="ins-zoom-btn ins-zoom-fit" type="button" data-i18n="zoomFit" data-i18n-title="zoomFitTitle" title="${escapeHtml(messages.zoomFitTitle)}">${escapeHtml(messages.zoomFit)}</button>
     </div>
     <button id="ins-shortcuts-btn" class="ins-tool-btn ins-shortcuts-trigger" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="ins-shortcuts-popover" data-i18n-title="shortcutsButtonTitle" data-i18n-aria="shortcutsButtonTitle" title="${escapeHtml(messages.shortcutsButtonTitle)}" aria-label="${escapeHtml(messages.shortcutsButtonTitle)}">?</button>
   </div>
@@ -298,6 +285,44 @@ function renderContextPopoverHtml(
 </div>`;
 }
 
+function renderSettingsPopoverHtml(
+  messages: I18nMessages,
+  locale: Locale,
+  theme: ThemeMode,
+  skin: SkinMode,
+): string {
+  return `<div id="ins-settings-popover" class="ins-popover ins-settings-popover" role="dialog" aria-labelledby="ins-settings-popover-title" hidden>
+  <div class="ins-popover-head">
+    <strong class="ins-popover-title" id="ins-settings-popover-title" data-i18n="settingsDialogTitle">${escapeHtml(messages.settingsDialogTitle)}</strong>
+    <button class="ins-popover-close" id="ins-settings-close" type="button" data-i18n-aria="close" aria-label="${escapeHtml(messages.close)}">×</button>
+  </div>
+  <div class="ins-settings-body">
+    <div class="ins-settings-row">
+      <span class="ins-settings-label" data-i18n="settingsStyleLabel">${escapeHtml(messages.settingsStyleLabel)}</span>
+      <div class="ins-seg-control" role="radiogroup" data-i18n-aria="settingsStyleLabel" aria-label="${escapeHtml(messages.settingsStyleLabel)}">
+        <button class="ins-seg-opt${skin === 'clean' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${skin === 'clean' ? 'true' : 'false'}" data-set-skin="clean" data-i18n="skinClean">${escapeHtml(messages.skinClean)}</button>
+        <button class="ins-seg-opt${skin === 'studio' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${skin === 'studio' ? 'true' : 'false'}" data-set-skin="studio" data-i18n="skinStudio">${escapeHtml(messages.skinStudio)}</button>
+      </div>
+    </div>
+    <div class="ins-settings-row">
+      <span class="ins-settings-label" data-i18n="settingsThemeLabel">${escapeHtml(messages.settingsThemeLabel)}</span>
+      <div class="ins-seg-control" role="radiogroup" data-i18n-aria="settingsThemeLabel" aria-label="${escapeHtml(messages.settingsThemeLabel)}">
+        <button class="ins-seg-opt${theme === 'auto' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${theme === 'auto' ? 'true' : 'false'}" data-set-theme="auto" data-i18n="themeAuto">${escapeHtml(messages.themeAuto)}</button>
+        <button class="ins-seg-opt${theme === 'light' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${theme === 'light' ? 'true' : 'false'}" data-set-theme="light" data-i18n="themeLight">${escapeHtml(messages.themeLight)}</button>
+        <button class="ins-seg-opt${theme === 'dark' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${theme === 'dark' ? 'true' : 'false'}" data-set-theme="dark" data-i18n="themeDark">${escapeHtml(messages.themeDark)}</button>
+      </div>
+    </div>
+    <div class="ins-settings-row">
+      <span class="ins-settings-label" data-i18n="settingsLangLabel">${escapeHtml(messages.settingsLangLabel)}</span>
+      <div class="ins-seg-control" role="radiogroup" data-i18n-aria="settingsLangLabel" aria-label="${escapeHtml(messages.settingsLangLabel)}">
+        <button class="ins-seg-opt${locale === 'en' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${locale === 'en' ? 'true' : 'false'}" data-set-locale="en">${escapeHtml(messages.langOptionEn)}</button>
+        <button class="ins-seg-opt${locale === 'zh' ? ' is-active' : ''}" type="button" role="radio" aria-checked="${locale === 'zh' ? 'true' : 'false'}" data-set-locale="zh">${escapeHtml(messages.langOptionZh)}</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+}
+
 function renderShortcutsPopoverHtml(messages: I18nMessages): string {
   return `<div id="ins-shortcuts-popover" class="ins-popover ins-shortcuts-popover" role="dialog" aria-labelledby="ins-shortcuts-popover-title" hidden>
   <div class="ins-popover-head">
@@ -332,6 +357,8 @@ export function renderHtml(
     typeof rawTheme === 'string' && SCHEMA_ENUMS.theme.has(rawTheme)
       ? (rawTheme as ThemeMode)
       : 'auto';
+  const rawSkin = options.skin;
+  const skin: SkinMode = rawSkin === 'studio' ? 'studio' : 'clean';
   const messages = getMessages(locale);
   const docTitle = options.title?.trim() || diagram.meta.title;
 
@@ -343,7 +370,7 @@ export function renderHtml(
 
   const headerHtml = embedded
     ? ''
-    : renderHeaderHtml(diagram, messages, locale, theme, interactive);
+    : renderHeaderHtml(diagram, messages, interactive);
   const overviewHtml = renderOverviewHtml(diagram, messages, interactive);
   const toolbarHtml = interactive
     ? renderToolbarHtml(diagram, messages, embedded, interactive)
@@ -357,11 +384,14 @@ export function renderHtml(
     : `<footer class="ins-footer"><span data-i18n="poweredBy">${escapeHtml(messages.poweredBy)}</span><span class="ins-meta-pill">schema v${escapeHtml(diagram.schemaVersion)}</span></footer>`;
 
   const contextPopoverHtml = renderContextPopoverHtml(diagram, messages, locale, interactive);
+  const settingsPopoverHtml =
+    interactive && !embedded ? renderSettingsPopoverHtml(messages, locale, theme, skin) : '';
   const shortcutsPopoverHtml = interactive ? renderShortcutsPopoverHtml(messages) : '';
 
   const overlaysHtml = interactive
     ? `
 ${contextPopoverHtml}
+${settingsPopoverHtml}
 ${shortcutsPopoverHtml}
 <div id="ins-verdict-popover" class="ins-popover ins-verdict-popover" role="dialog" aria-labelledby="ins-verdict-popover-title" hidden></div>
 <div id="ins-issues-popover" class="ins-popover ins-issues-popover" role="dialog" aria-labelledby="ins-issues-popover-title" hidden></div>
@@ -403,6 +433,7 @@ ${shortcutsPopoverHtml}
     ? createClientScript(diagram, {
         locale,
         theme,
+        skin,
         embedded,
         parentOrigin,
         interactive,
@@ -411,12 +442,15 @@ ${shortcutsPopoverHtml}
       })
     : '';
 
+  const colorSchemeMeta =
+    theme === 'light' ? 'only light' : theme === 'dark' ? 'dark' : 'light dark';
+
   return `<!doctype html>
-<html lang="${locale === 'zh' ? 'zh-CN' : 'en'}" data-theme="${escapeHtml(theme)}">
+<html lang="${locale === 'zh' ? 'zh-CN' : 'en'}" data-theme="${escapeHtml(theme)}" data-skin="${escapeHtml(skin)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="color-scheme" content="light dark" />
+<meta name="color-scheme" content="${colorSchemeMeta}" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234353c9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='6' height='5' rx='1.5'/%3E%3Crect x='15' y='4' width='6' height='5' rx='1.5'/%3E%3Cpath d='M6 9v11M18 9v11M6 13h10m-3-3 3 3-3 3M18 18H8m3-3-3 3 3 3'/%3E%3C/svg%3E" />
 <title>${escapeHtml(docTitle)}</title>
 <style>${createStylesheet()}</style>

@@ -49,10 +49,12 @@ export function createStylesheet(): string {
   --bubble-left-border: #d4e2f8;
   --bubble-right-bg: #ffffff;
   --bubble-right-border: #dce4ef;
+  --clean-card-tint: 5%;
+  --clean-seg-tint: 2.5%;
 }
 
 :root[data-theme="light"] {
-  color-scheme: light;
+  color-scheme: only light;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -105,6 +107,8 @@ export function createStylesheet(): string {
     --bubble-left-border: #233b5c;
     --bubble-right-bg: #101c32;
     --bubble-right-border: #23334c;
+    --clean-card-tint: 11%;
+    --clean-seg-tint: 5%;
   }
 }
 
@@ -157,6 +161,8 @@ export function createStylesheet(): string {
   --bubble-left-border: #233b5c;
   --bubble-right-bg: #101c32;
   --bubble-right-border: #23334c;
+  --clean-card-tint: 11%;
+  --clean-seg-tint: 5%;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -499,9 +505,88 @@ body.is-embedded .ins-page {
 }
 
 .ins-context-popover .ins-popover-head,
+.ins-settings-popover .ins-popover-head,
 .ins-shortcuts-popover .ins-popover-head {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
+}
+
+/* Header Settings Button & Unified Popover */
+.ins-settings-trigger {
+  width: 30px;
+  padding: 0;
+}
+
+.ins-settings-popover {
+  width: min(304px, calc(100vw - 24px));
+  overflow: hidden;
+}
+
+.ins-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px 14px;
+}
+
+.ins-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ins-settings-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.ins-seg-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--segment);
+  gap: 2px;
+}
+
+.ins-seg-opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.ins-seg-opt:hover {
+  color: var(--text);
+}
+
+.ins-seg-opt.is-active {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.ins-seg-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .ins-context-body {
@@ -1647,6 +1732,30 @@ body.is-embedded .ins-panel {
   text-overflow: ellipsis;
 }
 
+.ins-seg-label-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+  pointer-events: auto;
+  transition: filter 120ms ease;
+}
+
+.ins-seg-label-link:hover {
+  filter: brightness(1.12);
+}
+
+.ins-seg-label-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.ins-seg-label-arrow {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
 .ins-seg-owner {
   flex-shrink: 0;
   padding: 1px 6px;
@@ -1689,7 +1798,7 @@ body.is-embedded .ins-panel {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 6px 10px;
+  padding: 5px 8px;
   border-radius: 10px;
   background: var(--participant-bg);
   border: 1.5px solid var(--border-strong);
@@ -1721,9 +1830,9 @@ body.is-embedded .ins-panel {
 .ins-participant-title {
   width: 100%;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1.22;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1827,15 +1936,15 @@ body.is-embedded .ins-panel {
 
 .ins-msg-line {
   stroke: var(--message-color, var(--line));
-  stroke-width: 1.6;
+  stroke-width: 1.5;
 }
 
 .ins-msg-line.style-emphasis {
-  stroke-width: 2.2;
+  stroke-width: 1.75;
 }
 
 .ins-msg-line.style-tool {
-  stroke-width: 1.8;
+  stroke-width: 1.5;
 }
 
 .ins-msg-line.is-dashed {
@@ -1848,7 +1957,7 @@ body.is-embedded .ins-panel {
   flex-direction: column;
   justify-content: center;
   width: 100%;
-  height: 34px;
+  height: 32px;
   padding: 0 26px 0 11px;
   border: 1px solid var(--card-border);
   border-left: 3px solid var(--message-color, var(--accent));
@@ -1876,9 +1985,9 @@ body.is-embedded .ins-panel {
 }
 
 .flow-card.is-two-line {
-  height: 56px;
-  padding: 6px 26px 6px 11px;
-  gap: 4px;
+  height: 52px;
+  padding: 5px 26px 5px 11px;
+  gap: 3px;
 }
 
 .flow-card.is-two-line[aria-haspopup="dialog"]::after {
@@ -2008,6 +2117,12 @@ body.is-embedded .ins-panel {
   font-weight: 500;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.ins-card-time.is-self-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
 }
 
 .ins-card-dur {
@@ -3203,6 +3318,208 @@ body.is-embedded .ins-panel {
   text-align: center;
   color: var(--muted);
   font-size: 13px;
+}
+
+/* ========================================================================== */
+/* Clean Skin (data-skin="clean", default calm aesthetic)                     */
+/* 100% CSS-variable driven for Light, Dark, and Chrome WebContentsForceDark  */
+/* ========================================================================== */
+:root[data-skin="clean"] .ins-stage {
+  background-image: none;
+  background-color: var(--panel);
+}
+
+:root[data-skin="clean"] .ins-surface {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* Participant Headers: soft 4-sided semantic border, clean surface, actor-tinted status */
+:root[data-skin="clean"] .ins-participant-card {
+  border: 1.5px solid color-mix(in srgb, var(--participant, var(--accent)) 56%, var(--border));
+  border-top-width: 1.5px;
+  background: var(--participant-bg);
+  box-shadow: none;
+  padding: 5px 8px;
+}
+
+:root[data-skin="clean"] .ins-participant-card:hover {
+  border-color: var(--participant, var(--accent));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--participant, var(--accent)) 14%, transparent);
+}
+
+:root[data-skin="clean"] .ins-participant-card.is-focused {
+  border-color: var(--participant, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--participant, var(--accent)) 18%, transparent);
+}
+
+:root[data-skin="clean"] .ins-participant-status {
+  color: color-mix(in srgb, var(--participant, var(--accent)) 84%, var(--text));
+  font-weight: 600;
+}
+
+/* Segment / Phase Frames: soft actor-tinted dashed border, clean left link, no dot/owner noise */
+:root[data-skin="clean"] .ins-segment-box {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--segment-color, var(--accent)) var(--clean-seg-tint), var(--panel));
+  border: 1.25px dashed color-mix(in srgb, var(--segment-color, var(--accent)) 44%, var(--border));
+  padding: 5px 12px 0;
+}
+
+:root[data-skin="clean"] .ins-seg-header {
+  height: 22px;
+  gap: 8px;
+}
+
+:root[data-skin="clean"] .ins-seg-dot,
+:root[data-skin="clean"] .ins-seg-owner {
+  display: none;
+}
+
+:root[data-skin="clean"] .ins-seg-label {
+  color: color-mix(in srgb, var(--segment-color, var(--accent)) 84%, var(--text));
+  font-weight: 600;
+}
+
+:root[data-skin="clean"] .ins-seg-label-link {
+  color: color-mix(in srgb, var(--segment-color, var(--accent)) 86%, var(--text));
+  text-decoration-color: color-mix(in srgb, var(--segment-color, var(--accent)) 42%, transparent);
+}
+
+:root[data-skin="clean"] .ins-seg-links {
+  margin-left: 2px;
+  gap: 10px;
+}
+
+:root[data-skin="clean"] .ins-seg-link {
+  color: color-mix(in srgb, var(--segment-color, var(--accent)) 82%, var(--text));
+  text-decoration-color: color-mix(in srgb, var(--segment-color, var(--accent)) 38%, transparent);
+  font-weight: 550;
+}
+
+/* Event / Call Cards: soft semantic-tinted surface + delicate 1px semantic border, zero shadow */
+:root[data-skin="clean"] .flow-card {
+  border: 1px solid color-mix(in srgb, var(--message-color, var(--accent)) 32%, var(--border));
+  border-left-width: 1px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--message-color, var(--accent)) var(--clean-card-tint), var(--card-bg));
+  box-shadow: none;
+  font-weight: 550;
+}
+
+:root[data-skin="clean"] .flow-card.style-emphasis {
+  border-width: 1.25px;
+  border-left-width: 1.25px;
+}
+
+:root[data-skin="clean"] .flow-card.is-dashed {
+  border-style: dashed;
+  border-left-style: dashed;
+}
+
+:root[data-skin="clean"] .flow-card.ins-dot-pill {
+  border-radius: 999px;
+}
+
+:root[data-skin="clean"] .flow-card.is-expanded {
+  background: var(--panel-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-skin="clean"] .ins-event-node.is-error .flow-card,
+:root[data-skin="clean"] .flow-card.is-termination {
+  border-color: var(--card-error-border);
+  border-left-color: var(--card-error-border);
+  background: var(--card-error-bg);
+}
+
+:root[data-skin="clean"] .ins-event-node.is-warning .flow-card {
+  border-color: var(--card-warning-border);
+  border-left-color: var(--card-warning-border);
+  background: var(--card-warning-bg);
+}
+
+:root[data-skin="clean"] .flow-card:hover,
+:root[data-skin="clean"] .flow-card:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--message-color, var(--accent)) 80%, var(--border));
+  outline-offset: 1px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--message-color, var(--accent)) 14%, transparent);
+}
+
+:root[data-skin="clean"] .flow-card[aria-haspopup="dialog"]::after {
+  opacity: 0.58;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+:root[data-skin="clean"] .flow-card[aria-haspopup="dialog"]:hover::after,
+:root[data-skin="clean"] .flow-card[aria-haspopup="dialog"]:focus-visible::after {
+  opacity: 1;
+  color: var(--text-soft);
+}
+
+/* Duration: quiet borderless muted text */
+:root[data-skin="clean"] .ins-card-dur {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Inline message detail trigger: quiet minimal ↗ icon, 100% accessible */
+:root[data-skin="clean"] .ins-inline-detail-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 5px;
+}
+
+:root[data-skin="clean"] .ins-inline-detail-btn .ins-inline-detail-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:root[data-skin="clean"] .ins-inline-detail-btn:hover,
+:root[data-skin="clean"] .ins-inline-detail-btn:focus-visible {
+  border-color: color-mix(in srgb, var(--message-color, var(--accent)) 45%, var(--border));
+  background: color-mix(in srgb, var(--message-color, var(--accent)) 10%, var(--panel));
+  color: var(--text);
+}
+
+/* Detail Modal: IO panes FIRST, Description neatly BELOW, quiet status badge */
+:root[data-skin="clean"] .detail-status.status-ok {
+  display: none;
+}
+
+:root[data-skin="clean"] .detail-status {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+:root[data-skin="clean"] .detail-body .detail-termination {
+  order: -3;
+}
+
+:root[data-skin="clean"] .detail-body .detail-io {
+  order: -2;
+}
+
+:root[data-skin="clean"] .detail-body .detail-desc-box {
+  order: -1;
+  padding: 10px 13px;
+  background: color-mix(in srgb, var(--segment) 60%, var(--panel));
 }
 
 @media (max-width: 900px) {

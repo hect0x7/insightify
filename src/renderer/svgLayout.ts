@@ -7,6 +7,7 @@ import type {
   NormalizedSegment,
 } from '../types.js';
 import {
+  charDisplayWidth,
   computeRenderUid,
   escapeHtml,
   formatParticipantStatus,
@@ -32,6 +33,19 @@ interface PositionedSegment {
   depth: number;
   topY: number;
   bottomY: number;
+}
+
+function clamp(min: number, val: number, max: number): number {
+  if (max < min) return min;
+  return Math.min(max, Math.max(min, val));
+}
+
+function estimateTextPx(text: string, cjkPx = 12.5, asciiPx = 7): number {
+  let px = 0;
+  for (const ch of text) {
+    px += charDisplayWidth(ch.codePointAt(0) ?? 0) === 2 ? cjkPx : asciiPx;
+  }
+  return px;
 }
 
 function isTwoLineCard(ev: NormalizedEvent): boolean {
@@ -159,8 +173,8 @@ export function renderSequenceSvg(
   participants.forEach((p, idx) => posById.set(p.id, lanePositions[idx] ?? 120));
 
   const participantTop = options.embedded ? 14 : 18;
-  const participantBoxH = 80;
-  const participantBoxW = Math.min(200, Math.max(154, Math.floor(laneGap * 0.86)));
+  const participantBoxH = 74;
+  const participantBoxW = Math.min(150, Math.max(134, Math.floor(laneGap * 0.65)));
 
   /* 2. Order segments outer-to-inner and compute nesting depth */
   const orderedSegments = [...segments].sort(
@@ -180,7 +194,7 @@ export function renderSequenceSvg(
   }
 
   /* 3. Compute vertical row positions & segment bounds */
-  let cursorY = participantTop + participantBoxH + 28;
+  let cursorY = participantTop + participantBoxH + 20;
   const segTopMap = new Map<string, number>();
   const segBottomMap = new Map<string, number>();
   const eventY: number[] = [];
@@ -189,25 +203,31 @@ export function renderSequenceSvg(
     const startsHere = orderedSegments.filter((s) => s.startIndex === i);
     for (const seg of startsHere) {
       segTopMap.set(seg.id, cursorY);
-      cursorY += 36;
+      cursorY += 30;
     }
 
     const ev = events[i];
     const isDot = ev.display === 'dot';
     const twoLine = isTwoLineCard(ev);
     const hasThumbs = ev.thumbnails.length > 0;
-    const cardH = twoLine ? 56 : 34;
+    const cardH = twoLine ? 52 : 32;
 
-    const aboveY = isDot ? 22 : cardH + (ev.isSelf ? 16 : 12);
-    const belowY = isDot ? 24 : (ev.isSelf ? 36 : 20) + (hasThumbs ? 86 : 0);
+    const aboveY = isDot
+      ? 20
+      : ev.isSelf
+        ? cardH + 4
+        : cardH + (ev.display === 'inline' ? 5 : 6);
+    const belowY = isDot
+      ? 20
+      : (ev.isSelf ? 6 : 12) + (hasThumbs ? 82 : 0);
 
     eventY[i] = cursorY + aboveY;
-    cursorY = cursorY + aboveY + belowY + 8;
+    cursorY = cursorY + aboveY + belowY + 4;
 
     const endsHere = orderedSegments.filter((s) => s.endIndex === i).reverse();
     for (const seg of endsHere) {
-      segBottomMap.set(seg.id, cursorY + 4);
-      cursorY += 14;
+      segBottomMap.set(seg.id, cursorY + 2);
+      cursorY += 12;
     }
   }
 
@@ -224,7 +244,7 @@ export function renderSequenceSvg(
     const id = `${uid}-arrow-c-${colorToMarker.size}`;
     colorToMarker.set(key, id);
     customMarkerDefs.push(
-      `<marker id="${id}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path class="ins-marker-path" style="--marker-color:${escapeHtml(hex)}" d="M0,0 L8,4 L0,8Z" /></marker>`,
+      `<marker id="${id}" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path class="ins-marker-path" style="--marker-color:${escapeHtml(hex)}" d="M0,0 L7,3 L0,6 Z" /></marker>`,
     );
     return id;
   };
@@ -246,19 +266,29 @@ export function renderSequenceSvg(
       const segW = Math.max(200, width - inset * 2);
       const segH = Math.max(48, bottomY - topY);
       const segColor = safeHexColor(segment.color);
-      const linksHtml = segment.links
-        .map((link) => {
-          const href = safeHref(link.href);
-          if (!href) return '';
+      const validLinks = segment.links
+        .map((link) => ({ link, href: safeHref(link.href) }))
+        .filter((item): item is { link: (typeof segment.links)[number]; href: string } =>
+          Boolean(item.href),
+        );
+      const primaryLinkIdx = validLinks.findIndex(
+        (item) => item.link.label.trim() === segment.label.trim(),
+      );
+      const primaryLink = primaryLinkIdx >= 0 ? validLinks[primaryLinkIdx] : undefined;
+      const extraLinks = validLinks.filter((_, idx) => idx !== primaryLinkIdx);
+      const labelHtml = primaryLink
+        ? `<a class="ins-seg-label ins-seg-label-link" href="${escapeHtml(primaryLink.href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(primaryLink.link.title || segment.label)}">${escapeHtml(segment.label)} <span class="ins-seg-label-arrow" aria-hidden="true">↗</span></a>`
+        : `<span class="ins-seg-label" title="${escapeHtml(segment.label)}">${escapeHtml(segment.label)}</span>`;
+      const linksHtml = extraLinks
+        .map(({ link, href }) => {
           const titleAttr = link.title ? ` title="${escapeHtml(link.title)}"` : '';
           return `<a class="ins-seg-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"${titleAttr}>${escapeHtml(link.label)} ↗</a>`;
         })
-        .filter(Boolean)
         .join('');
       const ownerBadge = segment.ownerLabel
         ? `<span class="ins-seg-owner">${escapeHtml(segment.ownerLabel)}</span>`
         : '';
-      return `<div class="ins-segment-group ins-segment-box" data-segment-id="${escapeHtml(segment.id)}" style="left:${inset}px;top:${topY}px;width:${segW}px;height:${segH}px;--segment-color:${escapeHtml(segColor)}"><div class="ins-seg-header"><span class="ins-seg-dot" aria-hidden="true"></span><span class="ins-seg-label" title="${escapeHtml(segment.label)}">${escapeHtml(segment.label)}</span>${ownerBadge}${linksHtml ? `<span class="ins-seg-links">${linksHtml}</span>` : ''}</div></div>`;
+      return `<div class="ins-segment-group ins-segment-box" data-segment-id="${escapeHtml(segment.id)}" style="left:${inset}px;top:${topY}px;width:${segW}px;height:${segH}px;--segment-color:${escapeHtml(segColor)}"><div class="ins-seg-header"><span class="ins-seg-dot" aria-hidden="true"></span>${labelHtml}${ownerBadge}${linksHtml ? `<span class="ins-seg-links">${linksHtml}</span>` : ''}</div></div>`;
     })
     .join('');
 
@@ -397,81 +427,82 @@ export function renderSequenceSvg(
       continue;
     }
 
-    /* 7b. Arrow geometry (self-loop vs cross-lane) & generous content-aware card width */
+    /* 7b. Arrow geometry (self-event vs cross-lane) & snug content-fit card width */
     const twoLine = isTwoLineCard(ev);
     const hasDetail = hasExtraDetail(ev);
     const showInlineDetailBtn = ev.display === 'inline' && options.interactive && hasDetail;
-    const detailBtnPx = showInlineDetailBtn
-      ? Math.ceil(measureTextUnits(messages.inspectDetail) * 6.2 + 28)
-      : 0;
-    const cardH = twoLine ? 56 : 34;
-    const charPx = ev.style === 'tool' ? 6.8 : 6.3;
-    const topNeed = Math.ceil(
-      measureTextUnits(ev.label) * charPx +
-        termPx +
-        (ev.display === 'inline' ? timePx + badgesPx + detailBtnPx : durPx) +
-        48,
-    );
-    const subNeed = twoLine
-      ? Math.ceil(timePx + badgesPx + measureTextUnits(ev.summary ?? '') * 5.6 + 44)
-      : Math.ceil(
-          timePx +
-            badgesPx +
-            measureTextUnits(ev.label) * charPx +
-            (ev.display === 'inline' ? detailBtnPx : durPx) +
-            48,
-        );
-    const naturalW = Math.max(topNeed, Math.min(472, subNeed));
+    const detailBtnPx = showInlineDetailBtn ? 26 : 0;
+    const cardH = twoLine ? 52 : 32;
+    const cjkPx = 12.5;
+    const asciiPx = ev.style === 'tool' ? 7.2 : 7;
+    const preciseTimePx = ev.timeLabel ? Math.ceil(estimateTextPx(ev.timeLabel, 11, 6.4)) + 8 : 0;
+    const preciseDurPx =
+      showDurChip && durationText ? Math.ceil(estimateTextPx(durationText, 11, 6.2)) + 18 : 0;
+    const labelPx = estimateTextPx(ev.label, cjkPx, asciiPx);
+    const summaryPx = estimateTextPx(ev.summary ?? '', 11, 6.2);
 
     let arrowSvg: string;
     let anchorCenter: number;
     let cardX: number;
     let cardW: number;
+    let estW: number;
 
     if (ev.isSelf) {
-      const loopDir = fromX > width - 380 ? -1 : 1;
-      const reach = 52;
-      const r = 9;
-      const startX = fromX + loopDir * 2;
-      const endX = fromX + loopDir * 6;
-      const outerX = fromX + loopDir * reach;
-      const cornerX = outerX - loopDir * r;
-      const topY = y - 5;
-      const botY = y + 23;
-      const dPath = `M ${startX} ${topY} L ${cornerX} ${topY} Q ${outerX} ${topY} ${outerX} ${topY + r} L ${outerX} ${botY - r} Q ${outerX} ${botY} ${cornerX} ${botY} L ${endX} ${botY}`;
-      arrowSvg = `<path class="ins-msg-line style-${escapeHtml(safeStyle)}${isDashed ? ' is-dashed' : ''}" fill="none" d="${dPath}" marker-end="url(#${markerId})" />`;
-
-      const availSide = loopDir > 0 ? width - fromX - 36 : fromX - 36;
-      cardW = Math.min(440, Math.max(280, Math.min(naturalW, availSide)));
-      cardX =
-        loopDir > 0
-          ? Math.max(26, Math.min(width - cardW - 26, Math.round(fromX + 16)))
-          : Math.max(26, Math.min(width - cardW - 26, Math.round(fromX - cardW - 16)));
-      anchorCenter = cardX + cardW / 2;
+      arrowSvg = '';
+      const line1W = Math.ceil(
+        preciseTimePx +
+          termPx +
+          labelPx +
+          preciseDurPx +
+          (twoLine ? 38 : badgesPx + 38),
+      );
+      const line2W = twoLine ? Math.ceil(badgesPx + summaryPx + 38) : 0;
+      estW = twoLine ? Math.max(line1W, line2W) : line1W;
+      cardW = clamp(160, estW, Math.min(280, width - 52));
+      cardX = clamp(26, Math.round(fromX - cardW / 2), width - cardW - 26);
+      anchorCenter = fromX;
     } else {
       const direction = toX >= fromX ? 1 : -1;
-      const startX = fromX + direction * 7;
-      const endX = toX - direction * 7;
-      const startMarker = ev.kind === 'call' ? ` marker-start="url(#${markerId})"` : '';
-      arrowSvg = `<line class="ins-msg-line style-${escapeHtml(safeStyle)}${isDashed ? ' is-dashed' : ''}" x1="${startX}" y1="${y}" x2="${endX}" y2="${y}"${startMarker} marker-end="url(#${markerId})" />`;
-      anchorCenter = (startX + endX) / 2;
-      const span = Math.abs(endX - startX);
-      const minCardW = 280;
-      const maxCardW = Math.max(472, Math.min(540, Math.round(span * 0.92)));
-      cardW = Math.min(maxCardW, Math.max(minCardW, naturalW, Math.round(span * 0.84)));
-      cardX = Math.max(
-        26,
-        Math.min(width - cardW - 26, Math.round(anchorCenter - cardW / 2)),
-      );
+      const startX = fromX + direction * 5;
+      const endX = toX - direction * 5;
+      arrowSvg = `<line class="ins-msg-line style-${escapeHtml(safeStyle)}${isDashed ? ' is-dashed' : ''}" x1="${startX}" y1="${y}" x2="${endX}" y2="${y}" marker-end="url(#${markerId})" />`;
+      const spanW = Math.abs(toX - fromX);
+      const minX = Math.min(fromX, toX);
+      const maxX = Math.max(fromX, toX);
+      anchorCenter = (fromX + toX) / 2;
+
+      if (ev.display === 'inline') {
+        estW = Math.ceil(preciseTimePx + termPx + labelPx + badgesPx + detailBtnPx + 28);
+        const maxInlineW = Math.max(120, spanW - 12);
+        cardW = clamp(120, estW, maxInlineW);
+        const laneLeft = minX + 6;
+        const laneRight = Math.max(laneLeft, maxX - 6 - cardW);
+        cardX = clamp(12, clamp(laneLeft, Math.round(anchorCenter - cardW / 2), laneRight), width - cardW - 12);
+      } else {
+        const line1W = twoLine
+          ? Math.ceil(termPx + labelPx + preciseDurPx + 42)
+          : Math.ceil(preciseTimePx + termPx + labelPx + badgesPx + preciseDurPx + 44);
+        const line2W = twoLine
+          ? Math.ceil(preciseTimePx + badgesPx + summaryPx + 42)
+          : 0;
+        estW = twoLine ? Math.max(line1W, line2W) : line1W;
+        const maxCardW = Math.min(340, Math.max(150, spanW - 20));
+        cardW = clamp(150, estW, maxCardW);
+        const laneLeft = minX + 10;
+        const laneRight = Math.max(laneLeft, maxX - 10 - cardW);
+        cardX = clamp(12, clamp(laneLeft, Math.round(anchorCenter - cardW / 2), laneRight), width - cardW - 12);
+      }
     }
 
     eventVectorParts.push(
       `<g class="ins-event-vector${stateClasses}" data-event-arrow="${index}" style="--message-color:${escapeHtml(msgColor)}">${arrowSvg}</g>`,
     );
 
-    const cardY = y - cardH - (ev.isSelf ? 10 : 6);
+    const cardY = ev.isSelf
+      ? y - cardH
+      : y - cardH - (ev.display === 'inline' ? 1 : 2);
     const thumbWrapHtml = thumbsHtml
-      ? `<div class="ins-thumb-anchor" style="margin-top:${ev.isSelf ? 36 : 12}px">${thumbsHtml}</div>`
+      ? `<div class="ins-thumb-anchor" style="margin-top:${ev.isSelf ? 8 : 10}px">${thumbsHtml}</div>`
       : '';
 
     const styleClasses = [
@@ -479,6 +510,7 @@ export function renderSequenceSvg(
       `style-${escapeHtml(safeStyle)}`,
       `kind-${escapeHtml(safeKind)}`,
       `status-${escapeHtml(safeStatus)}`,
+      ev.isSelf ? 'is-self' : '',
       twoLine ? 'is-two-line' : '',
       isTermination ? 'is-termination' : '',
       isDashed ? 'is-dashed' : '',
@@ -502,7 +534,7 @@ export function renderSequenceSvg(
         extraLines.length > 0 ? `${ev.label}\n${extraLines.join('\n')}` : ev.label;
       const compactLabel = `${timePrefix}${ev.label}`;
       const fullText = `${timePrefix}${expandedText}`;
-      const isExpandable = fullText !== compactLabel || topNeed > cardW;
+      const isExpandable = fullText !== compactLabel || estW > cardW;
       const expandedW = Math.min(480, width - 48);
       const expandedX = Math.max(
         24,
@@ -536,7 +568,11 @@ export function renderSequenceSvg(
       const subTextHtml = ev.summary
         ? `<span class="ins-card-sub-text" title="${escapeHtml(ev.summary)}">${escapeHtml(ev.summary)}</span>`
         : '';
-      innerHtml = `<div class="ins-card-row-top">${termIcon}<strong class="ins-card-title" title="${escapeHtml(ev.label)}">${escapeHtml(ev.label)}</strong>${durChipHtml}</div><div class="ins-card-row-sub">${ev.timeLabel ? `<span class="ins-card-time">${escapeHtml(ev.timeLabel)}</span>` : ''}${badgesHtml}${subTextHtml}</div>`;
+      if (ev.isSelf) {
+        innerHtml = `<div class="ins-card-row-top">${termIcon}${ev.timeLabel ? `<span class="ins-card-time is-self-time">${escapeHtml(ev.timeLabel)}</span>` : ''}<strong class="ins-card-title" title="${escapeHtml(ev.label)}">${escapeHtml(ev.label)}</strong>${durChipHtml}</div><div class="ins-card-row-sub">${badgesHtml}${subTextHtml}</div>`;
+      } else {
+        innerHtml = `<div class="ins-card-row-top">${termIcon}<strong class="ins-card-title" title="${escapeHtml(ev.label)}">${escapeHtml(ev.label)}</strong>${durChipHtml}</div><div class="ins-card-row-sub">${ev.timeLabel ? `<span class="ins-card-time">${escapeHtml(ev.timeLabel)}</span>` : ''}${badgesHtml}${subTextHtml}</div>`;
+      }
     } else {
       innerHtml = `<div class="ins-card-row-single">${termIcon}${ev.timeLabel ? `<span class="ins-card-time">${escapeHtml(ev.timeLabel)}</span>` : ''}<span class="ins-card-label" title="${escapeHtml(ev.label)}">${escapeHtml(ev.label)}</span>${badgesHtml}${durChipHtml}</div>`;
     }
@@ -546,7 +582,7 @@ export function renderSequenceSvg(
     );
   }
 
-  const svg = `<svg class="ins-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="${escapeHtml(diagram.meta.title)}"><defs><marker id="${uid}-arrow-default" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8Z" fill="var(--line)"/></marker><marker id="${uid}-arrow-error" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8Z" fill="var(--error)"/></marker><marker id="${uid}-arrow-warning" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8Z" fill="var(--warning)"/></marker><marker id="${uid}-arrow-muted" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8Z" fill="var(--muted)"/></marker>${customMarkerDefs.join('')}</defs>${lifelineSvgParts.join('')}${eventVectorParts.join('')}</svg>`;
+  const svg = `<svg class="ins-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="${escapeHtml(diagram.meta.title)}"><defs><marker id="${uid}-arrow-default" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="var(--line)"/></marker><marker id="${uid}-arrow-error" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="var(--error)"/></marker><marker id="${uid}-arrow-warning" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="var(--warning)"/></marker><marker id="${uid}-arrow-muted" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="var(--muted)"/></marker>${customMarkerDefs.join('')}</defs>${lifelineSvgParts.join('')}${eventVectorParts.join('')}</svg>`;
 
   const stageHtml = `<div id="ins-stage" class="ins-stage" style="width:${width}px;height:${height}px"><div class="ins-layer-segments">${segmentsHtml}</div>${svg}<div class="ins-layer-nodes">${participantHtmlParts.join('')}${eventHtmlParts.join('')}</div></div>`;
 

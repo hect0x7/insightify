@@ -13,6 +13,7 @@ import type {
   InsightSpec,
   Locale,
   RenderOptions,
+  SkinMode,
   ThemeMode,
   ValidationWarning,
 } from './types.js';
@@ -55,6 +56,7 @@ Compile a Sequence Insight JSON specification into standalone interactive HTML.
 
 Options:
   -o, --out <file>         Output HTML file path (use "-" for stdout)
+  --skin <style>           Initial visual skin: clean | studio (default: clean)
   --theme <mode>           Initial theme: light | dark | auto
   --locale <lang>          Initial UI language: en | zh
   --embedded               Omit standalone outer header/footer for iframe embedding
@@ -89,6 +91,7 @@ Opens in the default browser automatically unless -o/--out or --no-open is speci
 Options:
   -l, --list               List bundled example diagrams
   -o, --out <file>         Output HTML file path (use "-" for stdout; disables auto-open unless --open is set)
+  --skin <style>           Initial visual skin: clean | studio (default: clean)
   --theme <mode>           Initial theme: light | dark | auto
   --locale <lang>          Initial UI language: en | zh
   --embedded               Omit standalone outer header/footer for iframe embedding
@@ -114,6 +117,7 @@ Usage:
 
 Render Options:
   -o, --out <file>         Output HTML file path (use "-" for stdout)
+  --skin <style>           Initial visual skin: clean | studio (default: clean)
   --theme <mode>           Initial theme: light | dark | auto (default: spec or auto)
   --locale <lang>          Initial UI language: en | zh (default: spec or en)
   --embedded               Omit standalone outer header/footer for iframe embedding
@@ -224,6 +228,14 @@ function parseRenderFlags(
       if (!next) throw new Error(`Missing value for ${arg}`);
       markRenderFlag(arg);
       outPath = next;
+      i += 1;
+    } else if (arg === '--skin') {
+      const next = args[i + 1];
+      if (next !== 'clean' && next !== 'studio') {
+        throw new Error(`Invalid --skin "${next ?? ''}". Expected: clean | studio`);
+      }
+      markRenderFlag(arg);
+      options.skin = next as SkinMode;
       i += 1;
     } else if (arg === '--theme') {
       const next = args[i + 1];

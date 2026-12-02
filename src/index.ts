@@ -64,6 +64,7 @@ export type {
   ParticipantStats,
   RenderOptions,
   SchemaVersion,
+  SkinMode,
   StepKind,
   ThemeMode,
   TimelineRole,

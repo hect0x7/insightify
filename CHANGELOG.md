@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Visual Skins (`Clean` & `Studio`)**: Added `--skin clean|studio` CLI flag and `RenderOptions.skin` API option (`clean` default, `studio` blueprint grid), plus a unified Header `⚙ Settings` popover consolidating Style, Theme, and Language controls.
+
+### Changed
+- **Sequence Layout Proportions**: Improved shared sequence layout geometry with snug content-fit card widths (zero arrow overhang), flush card-to-arrow anchoring, compact participant headers, slim unidirectional arrowheads, and compact U-loop-free self-event cards.
+- **Default Viewport Fit**: Standalone rendered pages now automatically fit-to-width on initial load.
+
+### Fixed
+- **Forced-Dark Light Mode Guard**: Enforced `color-scheme: only light` and live `<meta name="color-scheme">` synchronization when Light mode is explicitly selected under Chrome Force Dark.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

@@ -9,13 +9,23 @@ import type {
 } from '../types.js';
 
 export interface I18nMessages {
-  /* Language & Theme */
+  /* Language, Theme & Settings */
   langToggle: string;
   langToggleTitle: string;
   themeAuto: string;
   themeLight: string;
   themeDark: string;
   themeToggleTitle: string;
+  settingsButton: string;
+  settingsButtonTitle: string;
+  settingsDialogTitle: string;
+  settingsStyleLabel: string;
+  settingsThemeLabel: string;
+  settingsLangLabel: string;
+  skinClean: string;
+  skinStudio: string;
+  langOptionEn: string;
+  langOptionZh: string;
 
   /* Standalone Header & Actions */
   timelineButton: string;
@@ -94,6 +104,7 @@ export interface I18nMessages {
   zoomOut: string;
   zoomReset: string;
   zoomFit: string;
+  zoomFitTitle: string;
   shortcutsHint: string;
   shortcutsButtonTitle: string;
   shortcutsDialogTitle: string;
@@ -195,6 +206,16 @@ export const MESSAGES: Record<Locale, I18nMessages> = {
     themeLight: 'Light',
     themeDark: 'Dark',
     themeToggleTitle: 'Cycle color theme (Auto / Dark / Light)',
+    settingsButton: 'Settings',
+    settingsButtonTitle: 'Appearance & language settings',
+    settingsDialogTitle: 'Settings',
+    settingsStyleLabel: 'Style',
+    settingsThemeLabel: 'Theme',
+    settingsLangLabel: 'Language',
+    skinClean: 'Clean',
+    skinStudio: 'Studio',
+    langOptionEn: 'English',
+    langOptionZh: '简体中文',
 
     timelineButton: 'Timeline',
     timelineButtonTitle: 'Open chronological event transcript',
@@ -267,8 +288,9 @@ export const MESSAGES: Record<Locale, I18nMessages> = {
     zoomControlsAria: 'Zoom',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
-    zoomReset: 'Reset zoom (0)',
+    zoomReset: 'Reset zoom to 100%',
     zoomFit: 'Fit',
+    zoomFitTitle: 'Fit diagram to viewport (0)',
     shortcutsHint: 'Ctrl+Wheel zoom · Drag to pan · / Search · 0 Reset · Esc Close',
     shortcutsButtonTitle: 'Keyboard shortcuts',
     shortcutsDialogTitle: 'Keyboard Shortcuts',
@@ -360,8 +382,18 @@ export const MESSAGES: Record<Locale, I18nMessages> = {
     langToggleTitle: '切换界面语言为英文',
     themeAuto: '自动',
     themeLight: '浅色',
-    themeDark: '夜间',
-    themeToggleTitle: '切换颜色主题（自动 / 夜间 / 浅色）',
+    themeDark: '深色',
+    themeToggleTitle: '切换颜色主题（自动 / 深色 / 浅色）',
+    settingsButton: '设置',
+    settingsButtonTitle: '外观与语言设置',
+    settingsDialogTitle: '设置',
+    settingsStyleLabel: '风格',
+    settingsThemeLabel: '主题',
+    settingsLangLabel: '语言',
+    skinClean: '清爽',
+    skinStudio: '工程',
+    langOptionEn: 'English',
+    langOptionZh: '简体中文',
 
     timelineButton: '时间线',
     timelineButtonTitle: '查看按时间顺序整理的交互记录',
@@ -434,8 +466,9 @@ export const MESSAGES: Record<Locale, I18nMessages> = {
     zoomControlsAria: '缩放',
     zoomIn: '放大',
     zoomOut: '缩小',
-    zoomReset: '重置缩放 (0)',
+    zoomReset: '重置缩放到 100%',
     zoomFit: '适应宽度',
+    zoomFitTitle: '适应画布宽度 (0)',
     shortcutsHint: 'Ctrl+滚轮缩放 · 拖拽平移 · / 搜索 · 0 重置 · Esc 关闭',
     shortcutsButtonTitle: '键盘快捷键',
     shortcutsDialogTitle: '键盘快捷键',

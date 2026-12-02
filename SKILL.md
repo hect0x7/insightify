@@ -78,6 +78,7 @@ insightify render trace.json -o trace.html
 
 Common options:
 - `-o, --out <file>` — Output HTML file path (use `-` for stdout).
+- `--skin clean|studio` — Choose visual skin (`clean` default, or `studio` blueprint grid).
 - `--theme light|dark|auto` — Override initial color theme (`auto` follows system preference and guards against forced-dark inversion).
 - `--locale en|zh` — Override initial UI language (both `en` and `zh` remain switchable live inside the output HTML).
 - `--embedded` — Omit standalone top header chrome for iframe or web-app embedding.

@@ -198,11 +198,11 @@ describe('Renderer, Security & i18n Integrity', () => {
 
     const standalone = compile(raw, { locale: 'en', theme: 'light' });
     assert.equal(standalone.valid, true);
-    assert.match(standalone.html, /<html lang="en" data-theme="light">/);
+    assert.match(standalone.html, /<html lang="en" data-theme="light" data-skin="clean">/);
     assert.match(standalone.html, /<body class="is-standalone">/);
     assert.match(standalone.html, /<header class="ins-header">/);
     assert.match(standalone.html, /<footer class="ins-footer">/);
-    assert.match(standalone.html, /<meta name="color-scheme" content="light dark" \/>/);
+    assert.match(standalone.html, /<meta name="color-scheme" content="only light" \/>/);
     assert.match(standalone.html, /<link rel="icon" type="image\/svg\+xml"/);
     assert.match(standalone.html, /<svg[^>]+role="group"/);
     assert.match(standalone.html, /id="ins-canvas" class="ins-canvas" style="width:\d+px"/);
@@ -212,9 +212,9 @@ describe('Renderer, Security & i18n Integrity', () => {
     assert.ok(standalone.html.includes(JSON.stringify(MESSAGES.en.timelineButton)));
     assert.ok(standalone.html.includes(JSON.stringify(MESSAGES.zh.timelineButton)));
 
-    const zhDark = compile(raw, { locale: 'zh', theme: 'dark' });
+    const zhDark = compile(raw, { locale: 'zh', theme: 'dark', skin: 'studio' });
     assert.equal(zhDark.valid, true);
-    assert.match(zhDark.html, /<html lang="zh-CN" data-theme="dark">/);
+    assert.match(zhDark.html, /<html lang="zh-CN" data-theme="dark" data-skin="studio">/);
     assert.ok(zhDark.html.includes(MESSAGES.zh.downloadHtml));
 
     const embedded = compile(raw, { embedded: true });
@@ -259,10 +259,10 @@ describe('Renderer, Security & i18n Integrity', () => {
 
   it('guards direct-API prototype keys, invalid locale/theme/badge icon, and sizes dot pills cleanly (R2-02, R2-04, R2-07)', () => {
     const raw = fs.readFileSync(path.join(EXAMPLES_DIR, 'microservices-incident.json'), 'utf8');
-    // R2-07: hostile locale/theme options fall back without throwing
-    const safeOpt = compile(raw, { locale: '__proto__', theme: 'constructor' });
+    // R2-07: hostile locale/theme/skin options fall back without throwing
+    const safeOpt = compile(raw, { locale: '__proto__', theme: 'constructor', skin: 'constructor' });
     assert.equal(safeOpt.valid, true);
-    assert.match(safeOpt.html, /<html lang="en" data-theme="auto">/);
+    assert.match(safeOpt.html, /<html lang="en" data-theme="auto" data-skin="clean">/);
     // R2-02: meta pill colon stays inside .ins-meta-key
     assert.ok(safeOpt.html.includes('class="ins-meta-key"'));
     // R2-04: dot pill renders full label without truncation
@@ -283,7 +283,7 @@ describe('Renderer, Security & i18n Integrity', () => {
     assert.equal(standalone.valid, true);
     const html = standalone.html;
 
-    // Row 1: Single-line masthead with brand mark + calm tools (Timeline, Context, Lang/Theme, calm Export)
+    // Row 1: Single-line masthead with brand mark + calm tools (Timeline, Context, Settings, calm Export)
     const headerMatch = html.match(/<header class="ins-header">[\s\S]*?<\/header>/);
     assert.ok(headerMatch, 'Missing .ins-header');
     const headerHtml = headerMatch[0];
@@ -291,9 +291,10 @@ describe('Renderer, Security & i18n Integrity', () => {
     assert.ok(headerHtml.includes('class="ins-header-tools"'));
     assert.ok(headerHtml.includes('id="ins-timeline-btn"'));
     assert.ok(headerHtml.includes('id="ins-context-btn"'));
-    assert.ok(headerHtml.includes('id="ins-lang-toggle"'));
-    assert.ok(headerHtml.includes('id="ins-theme-toggle"'));
+    assert.ok(headerHtml.includes('id="ins-settings-btn"'));
     assert.ok(headerHtml.includes('id="ins-download-btn"'));
+    assert.equal(headerHtml.includes('id="ins-lang-toggle"'), false);
+    assert.equal(headerHtml.includes('id="ins-theme-toggle"'), false);
     // Decluttered: old multi-band chrome rows removed from header & summary
     assert.equal(html.includes('class="ins-meta-strip"'), false);
     assert.equal(html.includes('class="ins-context-bar"'), false);
@@ -315,13 +316,25 @@ describe('Renderer, Security & i18n Integrity', () => {
     assert.ok(surfaceHtml.includes('id="ins-panel"'));
 
     // Context popover holds metadata, copyable identities, external links, and #tags
-    const contextPopoverMatch = html.match(/<div id="ins-context-popover"[\s\S]*?<\/div>\s*<div id="ins-shortcuts-popover"/);
+    const contextPopoverMatch = html.match(/<div id="ins-context-popover"[\s\S]*?<\/div>\s*<div id="ins-settings-popover"/);
     assert.ok(contextPopoverMatch, 'Missing #ins-context-popover');
     const contextHtml = contextPopoverMatch[0];
     assert.ok(contextHtml.includes('class="ins-meta-key"'));
     assert.ok(contextHtml.includes('class="ins-identity-value"'));
     assert.ok(contextHtml.includes('class="ins-ext-arrow"'));
     assert.ok(contextHtml.includes('class="ins-tag-pill">#'));
+
+    // Unified settings popover holds Style (Clean/Studio), Theme (Auto/Light/Dark), and Language (English/简体中文)
+    const settingsPopoverMatch = html.match(/<div id="ins-settings-popover"[\s\S]*?<\/div>\s*<div id="ins-shortcuts-popover"/);
+    assert.ok(settingsPopoverMatch, 'Missing #ins-settings-popover');
+    const settingsHtml = settingsPopoverMatch[0];
+    assert.ok(settingsHtml.includes('data-set-skin="clean"'));
+    assert.ok(settingsHtml.includes('data-set-skin="studio"'));
+    assert.ok(settingsHtml.includes('data-set-theme="auto"'));
+    assert.ok(settingsHtml.includes('data-set-theme="light"'));
+    assert.ok(settingsHtml.includes('data-set-theme="dark"'));
+    assert.ok(settingsHtml.includes('data-set-locale="en"'));
+    assert.ok(settingsHtml.includes('data-set-locale="zh"'));
 
     // Shortcuts popover holds keyboard shortcuts cleanly off the toolbar
     const shortcutsPopoverMatch = html.match(/<div id="ins-shortcuts-popover"[\s\S]*?<\/div>\s*<div id="ins-verdict-popover"/);
@@ -382,36 +395,38 @@ describe('Renderer, Security & i18n Integrity', () => {
     assert.ok(html.includes('.ins-issues-body.has-more-below .ins-scroll-fade'));
   });
 
-  it('announces active theme mode in #ins-theme-toggle aria-label in SSR and clientScript (O1-08)', () => {
+  it('renders unified #ins-settings-popover with accessible radio states for skin, theme, and locale (O1-08)', () => {
     const raw = fs.readFileSync(path.join(EXAMPLES_DIR, 'microservices-incident.json'), 'utf8');
 
     const cases = [
-      { locale: 'en', theme: 'auto', expected: `${MESSAGES.en.themeToggleTitle}: ${MESSAGES.en.themeAuto}` },
-      { locale: 'en', theme: 'light', expected: `${MESSAGES.en.themeToggleTitle}: ${MESSAGES.en.themeLight}` },
-      { locale: 'en', theme: 'dark', expected: `${MESSAGES.en.themeToggleTitle}: ${MESSAGES.en.themeDark}` },
-      { locale: 'zh', theme: 'auto', expected: `${MESSAGES.zh.themeToggleTitle}：${MESSAGES.zh.themeAuto}` },
-      { locale: 'zh', theme: 'light', expected: `${MESSAGES.zh.themeToggleTitle}：${MESSAGES.zh.themeLight}` },
-      { locale: 'zh', theme: 'dark', expected: `${MESSAGES.zh.themeToggleTitle}：${MESSAGES.zh.themeDark}` },
+      { locale: 'en', theme: 'auto', skin: 'clean' },
+      { locale: 'en', theme: 'light', skin: 'studio' },
+      { locale: 'zh', theme: 'dark', skin: 'clean' },
     ];
 
-    for (const { locale, theme, expected } of cases) {
-      const compiled = compile(raw, { locale, theme });
+    for (const { locale, theme, skin } of cases) {
+      const compiled = compile(raw, { locale, theme, skin });
       assert.equal(compiled.valid, true);
-      const btnMatch = compiled.html.match(/<button[^>]+id="ins-theme-toggle"[^>]*>/);
-      assert.ok(btnMatch, `Missing #ins-theme-toggle for ${locale}/${theme}`);
-      assert.ok(
-        btnMatch[0].includes(`aria-label="${expected}"`),
-        `Expected aria-label="${expected}" in ${btnMatch[0]}`,
+      assert.match(
+        compiled.html,
+        new RegExp(`<html lang="${locale === 'zh' ? 'zh-CN' : 'en'}" data-theme="${theme}" data-skin="${skin}">`),
       );
+      const skinBtn = compiled.html.match(new RegExp(`<button[^>]+data-set-skin="${skin}"[^>]*>`));
+      assert.ok(skinBtn && skinBtn[0].includes('aria-checked="true"'));
+      const themeBtn = compiled.html.match(new RegExp(`<button[^>]+data-set-theme="${theme}"[^>]*>`));
+      assert.ok(themeBtn && themeBtn[0].includes('aria-checked="true"'));
+      const localeBtn = compiled.html.match(new RegExp(`<button[^>]+data-set-locale="${locale}"[^>]*>`));
+      assert.ok(localeBtn && localeBtn[0].includes('aria-checked="true"'));
     }
 
-    // Verify clientScript updateThemeButton dynamically updates aria-label with locale colon + active mode
+    // Verify clientScript wires live skin, theme, and locale switchers with localStorage persistence
     const sample = compile(raw, { locale: 'en', theme: 'auto' });
     const clientJs = sample.html.match(/<script>([\s\S]*?)<\/script>/)[1];
-    assert.match(
-      clientJs,
-      /function updateThemeButton\(\)[\s\S]*?const colon = locale === "zh" \? "：" : ": ";[\s\S]*?themeBtn\.setAttribute\("aria-label", title \+ colon \+ modeLabel\);/,
-    );
+    assert.match(clientJs, /function applySkin\(mode, persist\)/);
+    assert.match(clientJs, /document\.documentElement\.dataset\.skin = skinMode;/);
+    assert.match(clientJs, /insightify:skin/);
+    assert.match(clientJs, /function syncSegmentedGroup\(selector, attrName, activeValue\)/);
+    assert.match(clientJs, /openSettingsPopover\(\)/);
   });
 
   it('compiles all 4 real-world showcase specs into clean offline HTML with zero XSS or unsafe URLs', () => {
@@ -729,7 +744,7 @@ describe('Renderer, Security & i18n Integrity', () => {
     // Verify client-side formatDuration matches server formatDurationText across locales
     const clientJs = compEn.html.match(/<script>([\s\S]*?)<\/script>/)[1];
     const fnStart = clientJs.indexOf('function formatDuration(');
-    const fnEnd = clientJs.indexOf('/* ---------- Theme 3-State Switcher');
+    const fnEnd = clientJs.indexOf('/* ---------- Skin, Theme & Language Settings');
     assert.ok(fnStart > -1 && fnEnd > fnStart);
     const durSnippet = clientJs.slice(fnStart, fnEnd);
     const runClientFormat = (ms, loc) => {
@@ -787,5 +802,164 @@ describe('Renderer, Security & i18n Integrity', () => {
     assert.equal(explicitAnchor.includes('data-i18n-title'), false);
     assert.equal(explicitAnchor.includes('data-i18n-aria'), false);
     assert.match(explicitAnchor, /title="Custom Tooltip" aria-label="Custom Tooltip"/);
+  });
+
+  it('keeps cross-lane cards snug inside arrow spans, slims headers/arrows, and removes self-event U-loops', () => {
+    const spec = {
+      schemaVersion: '1.0',
+      diagramType: 'sequence',
+      meta: { title: 'Layout Proportion Geometry Check' },
+      participants: [
+        { id: 'p1', label: 'Client' },
+        { id: 'p2', label: 'Gateway' },
+        { id: 'p3', label: 'Cache' },
+        { id: 'p4', label: 'Workflow' },
+        { id: 'p5', label: 'Worker' },
+        { id: 'p6', label: 'Database' },
+      ],
+      events: [
+        {
+          id: 'ev-self',
+          from: 'p2',
+          to: 'p2',
+          kind: 'lifecycle',
+          display: 'card',
+          label: 'Session bootstrap',
+          summary: 'Initialize request context and routing state',
+          timestamp: '2026-03-14T10:00:01.000Z',
+        },
+        {
+          id: 'ev-inline',
+          from: 'p1',
+          to: 'p2',
+          kind: 'message',
+          display: 'inline',
+          label: 'Why did the total checkout price change after payment confirmation?',
+          timestamp: '2026-03-14T10:00:02.000Z',
+        },
+        {
+          id: 'ev-call-short',
+          from: 'p2',
+          to: 'p4',
+          kind: 'call',
+          label: 'load_workflow',
+          durationMs: 41,
+          timestamp: '2026-03-14T10:00:03.000Z',
+        },
+        {
+          id: 'ev-call-long',
+          from: 'p2',
+          to: 'p5',
+          kind: 'call',
+          label: 'Create task: inspect invoice line items and explain price adjustment',
+          durationMs: 24,
+          timestamp: '2026-03-14T10:00:04.000Z',
+        },
+        {
+          id: 'ev-adj-call',
+          from: 'p5',
+          to: 'p6',
+          kind: 'call',
+          label: 'query_order_line_items_with_tax_breakdown',
+          summary: 'Fetch persisted order price details',
+          durationMs: 158,
+          timestamp: '2026-03-14T10:00:05.000Z',
+        },
+      ],
+    };
+
+    const compiled = compile(spec, { locale: 'en' });
+    assert.equal(compiled.valid, true);
+    const html = compiled.html;
+
+    // 1. Participant headers are compact (<= 150px) with generous whitespace
+    const laneX = new Map();
+    const headerWidths = [];
+    for (const m of html.matchAll(
+      /data-participant-id="([^"]+)"[^>]*style="left:(\d+)px;top:\d+px;width:(\d+)px;/g,
+    )) {
+      const left = Number(m[2]);
+      const w = Number(m[3]);
+      headerWidths.push(w);
+      laneX.set(m[1], left + w / 2);
+    }
+    assert.equal(headerWidths.length, 6);
+    for (const w of headerWidths) {
+      assert.ok(w >= 134 && w <= 150, `Expected compact participant width 134-150px, got ${w}`);
+    }
+
+    // 2. Arrows are unidirectional (no marker-start) and use compact 7x6 userSpaceOnUse markers
+    assert.equal(html.includes('marker-start='), false, 'Arrows should be unidirectional without marker-start');
+    assert.match(html, /markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"/);
+
+    // 3. Self-event has no U-loop <path> and puts timestamp + label together on line 1
+    const selfVectorMatch = html.match(/data-event-arrow="0"[^>]*>([\s\S]*?)<\/g>/);
+    assert.ok(selfVectorMatch, 'Missing self-event vector group');
+    assert.equal(selfVectorMatch[1].includes('<path'), false, 'Self-event should not render a U-loop path');
+    const selfNodeMatch = html.match(
+      /data-event-id="ev-self"[^>]*style="left:(\d+)px;top:(\d+)px;width:(\d+)px;[^>]*>([\s\S]*?)<\/div><\/div>/,
+    );
+    assert.ok(selfNodeMatch, 'Missing ev-self node');
+    const selfW = Number(selfNodeMatch[3]);
+    assert.ok(selfW >= 160 && selfW <= 280, `Expected self-event width in [160, 280], got ${selfW}`);
+    assert.match(selfNodeMatch[4], /ins-card-row-top">[^<]*<span class="ins-card-time is-self-time">/);
+
+    // 4. Cross-lane cards NEVER overhang [min(x1, x2), max(x1, x2)] and multi-lane cards cap at <= 340px
+    const crossEvents = [
+      { id: 'ev-inline', from: 'p1', to: 'p2', isInline: true },
+      { id: 'ev-call-short', from: 'p2', to: 'p4', isInline: false },
+      { id: 'ev-call-long', from: 'p2', to: 'p5', isInline: false },
+      { id: 'ev-adj-call', from: 'p5', to: 'p6', isInline: false },
+    ];
+    for (const ev of crossEvents) {
+      const m = html.match(
+        new RegExp(`data-event-id="${ev.id}"[^>]*style="left:(\\d+)px;top:(\\d+)px;width:(\\d+)px;`),
+      );
+      assert.ok(m, `Missing node ${ev.id}`);
+      const left = Number(m[1]);
+      const width = Number(m[3]);
+      const right = left + width;
+      const x1 = laneX.get(ev.from);
+      const x2 = laneX.get(ev.to);
+      const minX = Math.min(x1, x2);
+      const maxX = Math.max(x1, x2);
+      assert.ok(
+        left >= minX && right <= maxX,
+        `Card ${ev.id} [${left}, ${right}] overhangs lane span [${minX}, ${maxX}]`,
+      );
+      if (!ev.isInline) {
+        assert.ok(width <= 340, `Card ${ev.id} width ${width}px exceeds 340px cap`);
+      }
+    }
+  });
+
+  it('emits per-theme color-scheme meta/CSS for Chrome Force Dark opt-out and auto-fits width on initial load', () => {
+    const raw = fs.readFileSync(path.join(EXAMPLES_DIR, 'microservices-incident.json'), 'utf8');
+
+    const light = compile(raw, { locale: 'zh', theme: 'light', skin: 'clean' });
+    assert.equal(light.valid, true);
+    assert.match(light.html, /<meta name="color-scheme" content="only light" \/>/);
+    assert.match(light.html, /:root\[data-theme="light"\]\s*\{\s*color-scheme:\s*only light;/);
+
+    const dark = compile(raw, { locale: 'en', theme: 'dark', skin: 'clean' });
+    assert.equal(dark.valid, true);
+    assert.match(dark.html, /<meta name="color-scheme" content="dark" \/>/);
+    assert.match(dark.html, /:root\[data-theme="dark"\]\s*\{\s*color-scheme:\s*dark;/);
+
+    const auto = compile(raw, { locale: 'en', theme: 'auto', skin: 'clean' });
+    assert.equal(auto.valid, true);
+    assert.match(auto.html, /<meta name="color-scheme" content="light dark" \/>/);
+
+    // Client script updates <meta name="color-scheme"> and documentElement.style.colorScheme live on theme switch
+    assert.ok(light.html.includes('document.documentElement.style.colorScheme = scheme;'));
+    assert.ok(light.html.includes('colorSchemeMeta.setAttribute("content", scheme);'));
+
+    // Initial fit-to-width runs for standalone as well as embedded (not gated by if (DATA.embedded))
+    const scriptMatch = light.html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch, 'Missing inline script');
+    const script = scriptMatch[1];
+    assert.equal(script.includes('if (DATA.embedded) {\n    requestAnimationFrame'), false);
+    assert.ok(script.includes('fitToViewport(true);'));
+    assert.ok(script.includes('if (ev.key === "0") { fitToViewport(false); return; }'));
   });
 });

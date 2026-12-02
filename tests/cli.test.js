@@ -230,8 +230,16 @@ describe('CLI (validate, render, init, demo, packaging)', () => {
     assert.equal(res.status, 0);
     assert.equal(fs.existsSync(outFile), true);
     const html = fs.readFileSync(outFile, 'utf8');
-    assert.match(html, /<html lang="zh-CN" data-theme="dark">/);
+    assert.match(html, /<html lang="zh-CN" data-theme="dark" data-skin="clean">/);
     assert.match(html, /<title>Custom Export Title<\/title>/);
+
+    const studioRes = runCli(['render', srcFile, '-o', '-', '--skin', 'studio']);
+    assert.equal(studioRes.status, 0);
+    assert.match(studioRes.stdout, /data-skin="studio"/);
+
+    const badSkinRes = runCli(['render', srcFile, '-o', '-', '--skin', 'invalid']);
+    assert.equal(badSkinRes.status, 1);
+    assert.match(badSkinRes.stderr, /Invalid --skin/);
 
     const stdoutRes = runCli([
       'render',

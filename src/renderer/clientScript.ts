@@ -2,6 +2,7 @@ import { MESSAGES } from '../i18n/messages.js';
 import type {
   Locale,
   NormalizedDiagram,
+  SkinMode,
   ThemeMode,
 } from '../types.js';
 import { safeHexColor, safeToken, scriptJson, slugifyFilename } from './utils.js';
@@ -10,6 +11,7 @@ export interface ClientPayload {
   messages: typeof MESSAGES;
   initialLocale: Locale;
   initialTheme: ThemeMode;
+  initialSkin: SkinMode;
   embedded: boolean;
   parentOrigin: string;
   interactive: boolean;
@@ -28,6 +30,7 @@ export function createClientScript(
   options: {
     locale: Locale;
     theme: ThemeMode;
+    skin: SkinMode;
     embedded: boolean;
     parentOrigin: string;
     interactive: boolean;
@@ -46,6 +49,7 @@ export function createClientScript(
     messages: MESSAGES,
     initialLocale: options.locale,
     initialTheme: options.theme,
+    initialSkin: options.skin,
     embedded: options.embedded,
     parentOrigin: options.parentOrigin,
     interactive: options.interactive,
@@ -140,6 +144,7 @@ const STEP_KIND_KEY_MAP = {
 
 let locale = DATA.initialLocale === "zh" ? "zh" : "en";
 let themeMode = DATA.initialTheme === "light" || DATA.initialTheme === "dark" ? DATA.initialTheme : "auto";
+let skinMode = DATA.initialSkin === "studio" ? "studio" : "clean";
 let activeDetailIndex = -1;
 let activeCardEl = null;
 let lastTimelineTrigger = null;
@@ -399,28 +404,44 @@ function resolveDurationText(durationMs, fallbackLabel) {
   return formatted || fallbackLabel || "";
 }
 
-/* ---------- Theme 3-State Switcher ---------- */
-const themeBtn = document.getElementById("ins-theme-toggle");
+/* ---------- Skin, Theme & Language Settings ---------- */
+function syncSegmentedGroup(selector, attrName, activeValue) {
+  document.querySelectorAll(selector).forEach(function(btn) {
+    const active = btn.getAttribute(attrName) === activeValue;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", active ? "true" : "false");
+  });
+}
+
+function applySkin(mode, persist) {
+  skinMode = mode === "studio" ? "studio" : "clean";
+  document.documentElement.dataset.skin = skinMode;
+  if (persist && !DATA.embedded) {
+    try { window.localStorage.setItem("insightify:skin", skinMode); } catch {}
+  }
+  syncSegmentedGroup("[data-set-skin]", "data-set-skin", skinMode);
+}
+
 function applyTheme(mode, persist) {
   themeMode = mode === "dark" || mode === "light" ? mode : "auto";
   document.documentElement.dataset.theme = themeMode;
+  const scheme = themeMode === "light" ? "only light" : themeMode === "dark" ? "dark" : "light dark";
+  document.documentElement.style.colorScheme = scheme;
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  if (colorSchemeMeta) colorSchemeMeta.setAttribute("content", scheme);
   if (persist && !DATA.embedded) {
     try { window.localStorage.setItem("insightify:theme", themeMode); } catch {}
   }
-  updateThemeButton();
+  syncSegmentedGroup("[data-set-theme]", "data-set-theme", themeMode);
 }
 
-function updateThemeButton() {
-  if (!themeBtn) return;
-  const iconName = themeMode === "dark" ? "themeDark" : themeMode === "light" ? "themeLight" : "themeAuto";
-  const labelKey = themeMode === "dark" ? "themeDark" : themeMode === "light" ? "themeLight" : "themeAuto";
-  const modeLabel = t(labelKey);
-  const title = t("themeToggleTitle");
-  const colon = locale === "zh" ? "：" : ": ";
-  themeBtn.replaceChildren(makeSvgIcon(iconName, 14), el("span", "", modeLabel));
-  themeBtn.title = title;
-  themeBtn.setAttribute("aria-label", title + colon + modeLabel);
+if (!DATA.embedded && DATA.initialSkin === "clean") {
+  try {
+    const savedSkin = window.localStorage.getItem("insightify:skin");
+    if (savedSkin === "clean" || savedSkin === "studio") skinMode = savedSkin;
+  } catch {}
 }
+applySkin(skinMode, false);
 
 if (!DATA.embedded && DATA.initialTheme === "auto") {
   try {
@@ -430,16 +451,25 @@ if (!DATA.embedded && DATA.initialTheme === "auto") {
 }
 applyTheme(themeMode, false);
 
-if (themeBtn) {
-  themeBtn.addEventListener("click", function() {
-    const next = themeMode === "auto" ? "dark" : themeMode === "dark" ? "light" : "auto";
+document.querySelectorAll("[data-set-skin]").forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    const next = btn.getAttribute("data-set-skin");
+    if (next !== "clean" && next !== "studio") return;
+    applySkin(next, true);
+    emitEvent("skin_change", { skin: next });
+  });
+});
+
+document.querySelectorAll("[data-set-theme]").forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    const next = btn.getAttribute("data-set-theme");
+    if (next !== "auto" && next !== "light" && next !== "dark") return;
     applyTheme(next, true);
     emitEvent("theme_change", { theme: next });
   });
-}
+});
 
 /* ---------- Live Bilingual Switcher ---------- */
-const langBtn = document.getElementById("ins-lang-toggle");
 function updateParticipantHeadersForLocale() {
   participantNodes.forEach(function(node) {
     const pid = node.dataset.participantId;
@@ -463,9 +493,13 @@ function updateParticipantHeadersForLocale() {
   });
 }
 
-function applyLocale(nextLocale) {
+function applyLocale(nextLocale, persist) {
   locale = nextLocale === "zh" ? "zh" : "en";
   document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+  if (persist && !DATA.embedded) {
+    try { window.localStorage.setItem("insightify:locale", locale); } catch {}
+  }
+  syncSegmentedGroup("[data-set-locale]", "data-set-locale", locale);
   document.querySelectorAll("[data-i18n]").forEach(function(node) {
     const key = node.getAttribute("data-i18n");
     if (key) node.textContent = t(key);
@@ -538,7 +572,6 @@ function applyLocale(nextLocale) {
   updateParticipantHeadersForLocale();
   const issuesSummaryEl = document.getElementById("ins-issues-summary");
   if (issuesSummaryEl) issuesSummaryEl.textContent = formatIssuesSummary();
-  updateThemeButton();
   updateFocusChip();
   updateSearchCount();
   if (verdictPopover && !verdictPopover.hidden) renderVerdictPopover();
@@ -557,12 +590,14 @@ function applyLocale(nextLocale) {
   }
 }
 
-if (langBtn) {
-  langBtn.addEventListener("click", function() {
-    applyLocale(locale === "en" ? "zh" : "en");
+document.querySelectorAll("[data-set-locale]").forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    const next = btn.getAttribute("data-set-locale");
+    if (next !== "en" && next !== "zh") return;
+    applyLocale(next, true);
     emitEvent("locale_change", { locale: locale });
   });
-}
+});
 
 /* ---------- Identity Copy Chips ---------- */
 document.querySelectorAll("[data-copy-value]").forEach(function(btn) {
@@ -591,10 +626,13 @@ function positionPopover(popover, anchor, alignRight) {
   popover.style.left = Math.round(left) + "px";
 }
 
-/* ---------- Context & Shortcuts Popovers ---------- */
+/* ---------- Context, Settings & Shortcuts Popovers ---------- */
 const contextBtn = document.getElementById("ins-context-btn");
 const contextPopover = document.getElementById("ins-context-popover");
 const contextCloseBtn = document.getElementById("ins-context-close");
+const settingsBtn = document.getElementById("ins-settings-btn");
+const settingsPopover = document.getElementById("ins-settings-popover");
+const settingsCloseBtn = document.getElementById("ins-settings-close");
 const shortcutsBtn = document.getElementById("ins-shortcuts-btn");
 const shortcutsPopover = document.getElementById("ins-shortcuts-popover");
 const shortcutsCloseBtn = document.getElementById("ins-shortcuts-close");
@@ -612,6 +650,7 @@ function openContextPopover() {
   if (!contextPopover || !contextBtn) return;
   closeVerdictPopover(false);
   closeIssuesPopover(false);
+  closeSettingsPopover(false);
   closeShortcutsPopover(false);
   contextPopover.hidden = false;
   contextBtn.classList.add("is-active");
@@ -619,6 +658,28 @@ function openContextPopover() {
   positionPopover(contextPopover, contextBtn, true);
   if (contextCloseBtn) contextCloseBtn.focus();
   emitEvent("context_open");
+}
+
+function closeSettingsPopover(restoreFocus) {
+  if (!settingsPopover || !settingsBtn) return;
+  const wasOpen = !settingsPopover.hidden;
+  settingsPopover.hidden = true;
+  settingsBtn.classList.remove("is-active");
+  settingsBtn.setAttribute("aria-expanded", "false");
+  if (wasOpen && restoreFocus) settingsBtn.focus();
+}
+
+function openSettingsPopover() {
+  if (!settingsPopover || !settingsBtn) return;
+  closeVerdictPopover(false);
+  closeIssuesPopover(false);
+  closeContextPopover(false);
+  closeShortcutsPopover(false);
+  settingsPopover.hidden = false;
+  settingsBtn.classList.add("is-active");
+  settingsBtn.setAttribute("aria-expanded", "true");
+  positionPopover(settingsPopover, settingsBtn, true);
+  if (settingsCloseBtn) settingsCloseBtn.focus();
 }
 
 function closeShortcutsPopover(restoreFocus) {
@@ -635,6 +696,7 @@ function openShortcutsPopover() {
   closeVerdictPopover(false);
   closeIssuesPopover(false);
   closeContextPopover(false);
+  closeSettingsPopover(false);
   shortcutsPopover.hidden = false;
   shortcutsBtn.classList.add("is-active");
   shortcutsBtn.setAttribute("aria-expanded", "true");
@@ -650,6 +712,17 @@ if (contextBtn && contextPopover) {
   });
   if (contextCloseBtn) {
     contextCloseBtn.addEventListener("click", function() { closeContextPopover(true); });
+  }
+}
+
+if (settingsBtn && settingsPopover) {
+  settingsBtn.addEventListener("click", function(ev) {
+    ev.stopPropagation();
+    if (settingsPopover.hidden) openSettingsPopover();
+    else closeSettingsPopover(true);
+  });
+  if (settingsCloseBtn) {
+    settingsCloseBtn.addEventListener("click", function() { closeSettingsPopover(true); });
   }
 }
 
@@ -704,6 +777,7 @@ function openVerdictPopover() {
   if (!verdictPopover || !verdictBtn || !DATA.verdict) return;
   closeIssuesPopover(false);
   closeContextPopover(false);
+  closeSettingsPopover(false);
   closeShortcutsPopover(false);
   renderVerdictPopover();
   verdictPopover.hidden = false;
@@ -846,6 +920,7 @@ function openIssuesPopover() {
   if (!issuesPopover || !issuesBtn) return;
   closeVerdictPopover(false);
   closeContextPopover(false);
+  closeSettingsPopover(false);
   closeShortcutsPopover(false);
   renderIssuesPopover();
   issuesPopover.hidden = false;
@@ -993,13 +1068,11 @@ if (DATA.interactive && canvasEl && stageEl && panelEl) {
   canvasEl.addEventListener("pointercancel", stopDrag);
   window.addEventListener("resize", updatePannableState);
   applyView();
-  if (DATA.embedded) {
-    requestAnimationFrame(function() {
-      if (panelEl.clientWidth > 0 && baseW > panelEl.clientWidth - 16) {
-        fitToViewport(true);
-      }
-    });
-  }
+  requestAnimationFrame(function() {
+    if (panelEl.clientWidth > 0) {
+      fitToViewport(true);
+    }
+  });
 }
 
 /* ---------- Participant Focus ---------- */
@@ -1699,6 +1772,7 @@ function openDetailDialog(node, triggerEl) {
   closeIssuesPopover(false);
   closeVerdictPopover(false);
   closeContextPopover(false);
+  closeSettingsPopover(false);
   closeShortcutsPopover(false);
   activeDetailIndex = idx;
   activeCardEl = triggerEl || node.querySelector(".flow-card");
@@ -1812,6 +1886,7 @@ function openTimelineDialog(triggerEl) {
   closeIssuesPopover(false);
   closeVerdictPopover(false);
   closeContextPopover(false);
+  closeSettingsPopover(false);
   closeShortcutsPopover(false);
   lastTimelineTrigger = triggerEl || document.activeElement;
   renderTimelineList();
@@ -1869,6 +1944,9 @@ document.addEventListener("click", function(ev) {
   if (contextPopover && !contextPopover.hidden && !ev.target.closest("#ins-context-popover,#ins-context-btn")) {
     closeContextPopover(false);
   }
+  if (settingsPopover && !settingsPopover.hidden && !ev.target.closest("#ins-settings-popover,#ins-settings-btn")) {
+    closeSettingsPopover(false);
+  }
   if (shortcutsPopover && !shortcutsPopover.hidden && !ev.target.closest("#ins-shortcuts-popover,#ins-shortcuts-btn")) {
     closeShortcutsPopover(false);
   }
@@ -1887,6 +1965,7 @@ window.addEventListener("resize", function() {
   }
   if (verdictPopover && !verdictPopover.hidden && verdictBtn) positionPopover(verdictPopover, verdictBtn, true);
   if (contextPopover && !contextPopover.hidden && contextBtn) positionPopover(contextPopover, contextBtn, true);
+  if (settingsPopover && !settingsPopover.hidden && settingsBtn) positionPopover(settingsPopover, settingsBtn, true);
   if (shortcutsPopover && !shortcutsPopover.hidden && shortcutsBtn) positionPopover(shortcutsPopover, shortcutsBtn, true);
 });
 
@@ -1906,6 +1985,7 @@ if (DATA.interactive) {
       if (issuesPopover && !issuesPopover.hidden) { closeIssuesPopover(true); return; }
       if (verdictPopover && !verdictPopover.hidden) { closeVerdictPopover(true); return; }
       if (contextPopover && !contextPopover.hidden) { closeContextPopover(true); return; }
+      if (settingsPopover && !settingsPopover.hidden) { closeSettingsPopover(true); return; }
       if (shortcutsPopover && !shortcutsPopover.hidden) { closeShortcutsPopover(true); return; }
       const anyExpanded = inlineNodes.some(function(n) {
         const c = n.querySelector(".flow-card");
@@ -1918,7 +1998,7 @@ if (DATA.interactive) {
       return;
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.key === "0") { resetZoom(); return; }
+    if (ev.key === "0") { fitToViewport(false); return; }
     if (ev.key === "+" || ev.key === "=") { zoom(view.scale + 0.15); return; }
     if (ev.key === "-") { zoom(view.scale - 0.15); return; }
   });
@@ -1936,8 +2016,10 @@ window.addEventListener("message", function(ev) {
     fitToViewport(true);
   } else if (type === "insightify:theme" && (ev.data.theme === "light" || ev.data.theme === "dark" || ev.data.theme === "auto")) {
     applyTheme(ev.data.theme, false);
+  } else if (type === "insightify:skin" && (ev.data.skin === "clean" || ev.data.skin === "studio")) {
+    applySkin(ev.data.skin, false);
   } else if (type === "insightify:locale" && (ev.data.locale === "en" || ev.data.locale === "zh")) {
-    applyLocale(ev.data.locale);
+    applyLocale(ev.data.locale, false);
   }
 });
 })();</script>`;

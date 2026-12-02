@@ -7,6 +7,7 @@ export type SchemaVersion = '1.0';
 export type DiagramType = 'sequence';
 export type Locale = 'en' | 'zh';
 export type ThemeMode = 'light' | 'dark' | 'auto';
+export type SkinMode = 'clean' | 'studio';
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 export type TimestampValue = string | number;
 export type JsonPrimitive = string | number | boolean | null;
@@ -577,6 +578,8 @@ export interface RenderOptions {
   parentOrigin?: string;
   /** Override initial color theme (`meta.theme` fallback). */
   theme?: ThemeMode;
+  /** Override initial visual skin ('clean' or 'studio'). Default 'clean'. */
+  skin?: SkinMode;
   /** Override initial UI language (`meta.locale` fallback). */
   locale?: Locale;
   /** Enable interactive controls (zoom, search, modals, focus). Default true. */
