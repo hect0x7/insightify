@@ -1,0 +1,1119 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hect0x7/insightify/main/schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "JMComic-APK 自动巡检、镜像容灾与 GitHub Release 发布链路",
+    "subtitle": "基于 hect0x7/JMComic-APK 真实 CI/CD 架构（2.1.12 → 2.1.13 发布实录、双域名容灾下载、下一周期幂等跳过及标签漂移审计）",
+    "locale": "zh",
+    "theme": "auto",
+    "generatedAt": "2026-11-11T10:00:18.000Z",
+    "source": "GitHub Actions · Check JMComic Android APK (auto_release.yml)",
+    "tags": [
+      "GitHub Actions",
+      "CI/CD",
+      "Python 3.11",
+      "jmcomic",
+      "Failover",
+      "Release Automation"
+    ]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "开源仓库",
+        "value": "hect0x7/JMComic-APK",
+        "href": "https://github.com/hect0x7/JMComic-APK",
+        "copyable": true,
+        "relatedHref": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml",
+        "relatedLabel": "打开 auto_release.yml"
+      },
+      {
+        "label": "版本跃迁",
+        "value": "2.1.12 → 2.1.13",
+        "href": "https://github.com/hect0x7/JMComic-APK/releases/tag/2.1.13",
+        "copyable": true,
+        "relatedHref": "https://github.com/hect0x7/JMComic-APK/blob/885e475/APK_VERSION.txt",
+        "relatedLabel": "查看 APK_VERSION.txt"
+      },
+      {
+        "label": "调度策略",
+        "value": "cron: 0 */2 * * *",
+        "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L6-L10",
+        "copyable": true
+      },
+      {
+        "label": "基线提交",
+        "value": "885e475 → 6eb0982",
+        "href": "https://github.com/hect0x7/JMComic-APK/commit/6eb0982ddfcc3b94b4225f52cc7583ce8e44d5d7",
+        "copyable": true
+      }
+    ],
+    "links": [
+      {
+        "label": "仓库主页",
+        "href": "https://github.com/hect0x7/JMComic-APK",
+        "icon": "repo"
+      },
+      {
+        "label": "auto_release.yml",
+        "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml",
+        "icon": "docs"
+      },
+      {
+        "label": "main.py",
+        "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py",
+        "icon": "trace"
+      },
+      {
+        "label": "op.yml",
+        "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/op.yml",
+        "icon": "link"
+      },
+      {
+        "label": "GitHub Releases",
+        "href": "https://github.com/hect0x7/JMComic-APK/releases",
+        "icon": "external"
+      }
+    ],
+    "verdict": {
+      "label": "巡检结论",
+      "category": "v2.1.13 发布成功（含 1 次镜像容灾与 2 项流程告警）",
+      "status": "RELEASED_WITH_WARNINGS",
+      "tone": "warning",
+      "code": "APK_RELEASE_2_1_13",
+      "summary": "08:38 UTC 周期通过免 Cookie 的 JmApiClient.setting() 检出 2.1.13 > 2.1.12；APK 下载在主镜像 mirror-primary.example 超时失败后自动回退至 mirror-backup.example 完成落盘并成功发布 Release v2.1.13；下一周期（10:00 UTC）触发 compare_versions == 0 幂等退出。结合仓库代码与提交历史核验出两项真实流程告警：Release 早于 Commit 执行导致 Tag 2.1.13 指向更新前的 885e475，且 git push 缺少 --tags 导致本地附注标签 v2.1.13 未推送。"
+    }
+  },
+  "metrics": [
+    {
+      "label": "调度周期",
+      "value": 2,
+      "unit": "h",
+      "tooltip": "auto_release.yml 配置 cron: 0 */2 * * * 定时巡检，同时支持 push 与 workflow_dispatch",
+      "tone": "info"
+    },
+    {
+      "label": "版本跃迁",
+      "value": "2.1.12 → 2.1.13",
+      "tooltip": "由 JmcomicText.compare_versions() 执行语义化版本段比较，规避字符串字典序错误",
+      "tone": "success"
+    },
+    {
+      "label": "镜像容灾",
+      "value": 1,
+      "unit": "次",
+      "tooltip": "op.yml 主域名 mirror-primary.example 失败后，JmHtmlClient 自动切换至备用域名 mirror-backup.example",
+      "tone": "warning"
+    },
+    {
+      "label": "发布耗时",
+      "value": "54.0",
+      "unit": "s",
+      "tooltip": "08:38:02 UTC 至 08:38:56 UTC 完成检出、装包、探测、容灾下载、Release 与提交",
+      "tone": "info"
+    },
+    {
+      "label": "代码/流程隐患",
+      "value": 3,
+      "unit": "项",
+      "tooltip": "Tag 顺序漂移 + git push 漏推 v* 标签、add_output Shell 拼接、get_download_path 异常兜底",
+      "tone": "warning"
+    },
+    {
+      "label": "幂等拦截",
+      "value": "found_new=false",
+      "tooltip": "10:00 UTC 复检版本无变化，直接 return 并跳过 Release 与 Commit 步骤",
+      "tone": "neutral"
+    }
+  ],
+  "participants": [
+    {
+      "id": "gha",
+      "label": "GitHub Actions Runner",
+      "sublabel": "ubuntu-latest · auto_release.yml",
+      "color": "#2563eb",
+      "description": "负责定时调度、检出代码、安装 Python 3.11 依赖、编排步骤条件与执行 Release/Commit"
+    },
+    {
+      "id": "git_repo",
+      "label": "Git 仓库 (master)",
+      "sublabel": "APK_VERSION.txt & op.yml",
+      "color": "#475569",
+      "description": "保存版本基线 APK_VERSION.txt、镜像配置 op.yml、依赖清单 requirements.txt 与工作流定义"
+    },
+    {
+      "id": "check_script",
+      "label": "版本巡检脚本",
+      "sublabel": "main.py (Python 3.11)",
+      "color": "#7c3aed",
+      "description": "基于 jmcomic 与 commonX 执行 API 版本探测、路径归一化、版本比对、APK 下载与输出写入"
+    },
+    {
+      "id": "jm_api",
+      "label": "JM 移动端 API",
+      "sublabel": "JmApiClient.setting()",
+      "color": "#0891b2",
+      "description": "提供移动端全局配置接口 /setting，返回 jm3_version、jm3_download_url 与 jm3_version_info"
+    },
+    {
+      "id": "jm_mirror",
+      "label": "APK 下载镜像",
+      "sublabel": "mirror-primary.example → mirror-backup.example",
+      "color": "#d97706",
+      "description": "由 op.yml 声明的双 HTML 镜像域名池，供 JmHtmlClient 拉取 APK 二进制文件并自动容灾切换"
+    },
+    {
+      "id": "gh_release",
+      "label": "GitHub Releases",
+      "sublabel": "softprops/action-gh-release@v1",
+      "color": "#16a34a",
+      "description": "托管版本 Release 页面、Tag、APK 资产直链、官网镜像链接及 iOS Safari WebClip 指南"
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg_bootstrap",
+      "label": "阶段 1 · CI 调度、仓库检出与客户端初始化",
+      "owner": "gha",
+      "fromEventId": "e01",
+      "toEventId": "e03",
+      "tone": "info",
+      "links": [
+        {
+          "label": "auto_release.yml#L6-L34",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L6-L34",
+          "title": "查看触发器与环境初始化步骤"
+        },
+        {
+          "label": "requirements.txt",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/requirements.txt",
+          "title": "查看 Python 依赖清单"
+        }
+      ]
+    },
+    {
+      "id": "seg_detect",
+      "label": "阶段 2 · 移动端 API 探测、路径归一化与版本门禁",
+      "owner": "check_script",
+      "fromEventId": "e04",
+      "toEventId": "e06",
+      "tone": "info",
+      "links": [
+        {
+          "label": "main.py#L34-L74",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L34-L74",
+          "title": "查看 check_apk 与 fetch_apk_info_via_api 实现"
+        }
+      ]
+    },
+    {
+      "id": "seg_download",
+      "label": "阶段 3 · APK 双域名容灾下载与本地落盘",
+      "owner": "jm_mirror",
+      "fromEventId": "e07",
+      "toEventId": "e09",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "main.py#L28-L32",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L28-L32",
+          "title": "查看 download_new_ver 实现"
+        },
+        {
+          "label": "op.yml",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/op.yml",
+          "title": "查看 HTML 镜像域名池配置"
+        }
+      ]
+    },
+    {
+      "id": "seg_release",
+      "label": "阶段 4 · GitHub Release 发布与基线提交（含标签漂移告警）",
+      "owner": "gh_release",
+      "fromEventId": "e10",
+      "toEventId": "e12",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "auto_release.yml#L36-L89",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L36-L89",
+          "title": "查看 Release 与 Commit 步骤定义"
+        }
+      ]
+    },
+    {
+      "id": "seg_idempotent",
+      "label": "阶段 5 · 下一周期（+2h）幂等巡检与无更新跳过",
+      "owner": "check_script",
+      "fromEventId": "e13",
+      "toEventId": "e15",
+      "tone": "neutral",
+      "links": [
+        {
+          "label": "main.py#L39-L41",
+          "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L39-L41",
+          "title": "查看版本无更新跳过分支"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e01",
+      "from": "gha",
+      "to": "gha",
+      "kind": "lifecycle",
+      "label": "Cron 触发 Check JMComic Android APK",
+      "summary": "schedule: 0 */2 * * * · permissions.contents=write · ubuntu-latest",
+      "timestamp": "2026-11-11T08:38:02.000Z",
+      "durationMs": 420,
+      "segmentId": "seg_bootstrap",
+      "display": "dot",
+      "status": "ok",
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "GitHub Actions",
+        "body": "定时任务（0 */2 * * *）唤起 Check JMComic Android APK 工作流，分配 ubuntu-latest 运行环境与 contents: write 写权限。"
+      },
+      "detail": {
+        "kicker": "WORKFLOW TRIGGER",
+        "heading": "GitHub Actions 定时调度入口",
+        "statusLabel": "STARTED",
+        "fields": [
+          { "label": "工作流名称", "value": "Check JMComic Android APK" },
+          { "label": "触发方式", "value": "schedule (0 */2 * * *) / push / workflow_dispatch" },
+          { "label": "运行器", "value": "ubuntu-latest" },
+          { "label": "权限声明", "value": "contents: write" }
+        ],
+        "links": [
+          {
+            "label": "查看 auto_release.yml#L3-L18",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L3-L18"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e02",
+      "from": "gha",
+      "to": "git_repo",
+      "kind": "call",
+      "label": "检出 master 并安装 Python 3.11 依赖",
+      "summary": "actions/checkout@v3 (885e475) · pip install -r requirements.txt",
+      "timestamp": "2026-11-11T08:38:03.000Z",
+      "durationMs": 14200,
+      "segmentId": "seg_bootstrap",
+      "style": "tool",
+      "status": "ok",
+      "detail": {
+        "kicker": "CI BOOTSTRAP",
+        "heading": "代码检出与依赖安装",
+        "statusLabel": "READY",
+        "description": "检出 master 最新提交 885e475，配置 Python 3.11，并从 requirements.txt 安装 jmcomic 与 commonX。",
+        "fields": [
+          { "label": "Checkout Action", "value": "actions/checkout@v3" },
+          { "label": "检出提交 SHA", "value": "885e475 (APK_VERSION.txt = 2.1.12)" },
+          { "label": "Python 版本", "value": "3.11 (actions/setup-python@v4)" },
+          { "label": "安装命令", "value": "pip install -r requirements.txt", "wide": true }
+        ],
+        "callout": {
+          "title": "近期依赖拆分变更（3cf58d0 / 885e475）",
+          "status": "CONTEXT",
+          "tone": "info",
+          "body": "新版 jmcomic 将通用文件工具抽离至 commonX，仓库于 3cf58d0 改用 `from common import file_exists, read_text, write_text, save_resp_content`，并于 885e475 将工作流装包命令从 `pip install jmcomic` 切换为 `pip install -r requirements.txt`。"
+        },
+        "raw": {
+          "label": "requirements.txt 原文",
+          "content": "jmcomic\ncommonX"
+        },
+        "links": [
+          {
+            "label": "auto_release.yml#L20-L29",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L20-L29"
+          },
+          {
+            "label": "requirements.txt",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/requirements.txt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e03",
+      "from": "gha",
+      "to": "check_script",
+      "kind": "call",
+      "label": "启动 main.py 并初始化双客户端",
+      "summary": "cur_ver=2.1.12 · is_dev=false · 免 Cookie API + op.yml 双 HTML 镜像",
+      "timestamp": "2026-11-11T08:38:17.500Z",
+      "durationMs": 680,
+      "segmentId": "seg_bootstrap",
+      "style": "default",
+      "status": "ok",
+      "detail": {
+        "kicker": "SCRIPT INIT · id: script",
+        "heading": "main.py 模块加载与客户端构建",
+        "statusLabel": "INITIALIZED",
+        "steps": [
+          {
+            "kind": "resource",
+            "badge": "BASELINE",
+            "label": "读取当前版本基线",
+            "text": "通过 common.read_text('./APK_VERSION.txt').strip() 读取当前已发布版本 cur_ver = '2.1.12'。"
+          },
+          {
+            "kind": "condition",
+            "badge": "ENV CHECK",
+            "label": "区分本地调试与 CI 运行态",
+            "text": "以 file_exists('.idea') 判断 is_dev；CI 容器无 .idea 目录，is_dev = False，add_output() 将真实写入 $GITHUB_OUTPUT。"
+          },
+          {
+            "kind": "action",
+            "badge": "CONFIG",
+            "label": "关闭 API Client Cookie 前置校验",
+            "text": "设置 JmModuleConfig.FLAG_API_CLIENT_REQUIRE_COOKIES = False，避免调用 /setting 时执行多余 Cookie 握手。"
+          },
+          {
+            "kind": "action",
+            "badge": "CLIENTS",
+            "label": "按 op.yml 构建分离客户端",
+            "text": "create_option('op.yml') 后分别构造 html_cl (impl='html', 域名池 [mirror-primary.example, mirror-backup.example]) 与 api_cl (impl='api')。"
+          }
+        ],
+        "raw": {
+          "label": "op.yml 配置示意（域名已脱敏）",
+          "content": "client:\n  domain:\n    html: [ mirror-primary.example, mirror-backup.example ]"
+        },
+        "links": [
+          {
+            "label": "main.py#L10-L16",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L10-L16"
+          },
+          {
+            "label": "op.yml",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/op.yml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e04",
+      "from": "check_script",
+      "to": "jm_api",
+      "kind": "call",
+      "label": "api_cl.setting() 拉取最新 APK 元数据",
+      "summary": "免 Cookie 查询移动端配置 · 检出 jm3_version=2.1.13",
+      "timestamp": "2026-11-11T08:38:18.300Z",
+      "durationMs": 1240,
+      "segmentId": "seg_detect",
+      "style": "tool",
+      "status": "ok",
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "JM 移动端 API",
+        "body": "api_cl.setting() 返回最新版本号 2.1.13、APK 下载地址与版本更新说明。"
+      },
+      "detail": {
+        "kicker": "UPSTREAM METADATA PROBE",
+        "heading": "fetch_apk_info_via_api() 调用 /setting",
+        "statusLabel": "HTTP 200",
+        "description": "脚本调用 api_cl.setting() 获取移动端全局配置并经 jm_log('apk.setting', ...) 落盘日志，随后从 resp.model_data 提取 jm3_version、jm3_download_url 与 jm3_version_info。",
+        "io": {
+          "inputLabel": "API 客户端调用参数",
+          "outputLabel": "resp.model_data 关键字段（结构示意）",
+          "input": {
+            "client": "JmApiClient",
+            "endpoint": "setting()",
+            "requireCookies": false,
+            "currentBaseline": "2.1.12"
+          },
+          "output": {
+            "jm3_version": "2.1.13",
+            "jm3_download_url": "https://mirror-primary.example/static/apk/2.1.13.apk",
+            "jm3_version_info": "1. 优化线路切换稳定性\r\n2. 修复部分机型图片加载异常"
+          }
+        },
+        "links": [
+          {
+            "label": "main.py#L67-L73",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L67-L73"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e05",
+      "from": "check_script",
+      "to": "check_script",
+      "kind": "lifecycle",
+      "label": "下载路径归一化 & 语义化版本门禁",
+      "summary": "get_download_path() → /static/apk/2.1.13.apk · compare_versions('2.1.13', '2.1.12') = +1",
+      "timestamp": "2026-11-11T08:38:19.600Z",
+      "durationMs": 18,
+      "segmentId": "seg_detect",
+      "display": "card",
+      "status": "ok",
+      "detail": {
+        "kicker": "PATH NORMALIZATION & VERSION GATE",
+        "heading": "提取域名无关相对路径并比较语义版本",
+        "statusLabel": "NEW VERSION FOUND",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "NORMALIZE",
+            "label": "get_download_path(url) 剥离协议与域名",
+            "text": "调用 JmcomicText.parse_to_jm_domain(url) 提取域名并移除 https:// 与域名本身，得到相对路径 /static/apk/2.1.13.apk，供后续动态拼接多组镜像域名。",
+            "items": [
+              { "label": "输入 URL", "value": "https://mirror-primary.example/static/apk/2.1.13.apk" },
+              { "label": "输出相对路径", "value": "/static/apk/2.1.13.apk" }
+            ]
+          },
+          {
+            "kind": "branch",
+            "badge": "FALLBACK HAZARD",
+            "label": "except Exception 异常兜底分支隐患",
+            "text": "若上游返回未收录的新 CDN 域名导致 parse_to_jm_domain() 抛错，except 分支仅返回 url.replace('https://', '')（仍残留域名与主机段），后续与 apk-portal.example 拼接将生成畸形 URL。"
+          },
+          {
+            "kind": "condition",
+            "badge": "SEMVER GATE",
+            "label": "JmcomicText.compare_versions('2.1.13', '2.1.12')",
+            "text": "返回 +1（不满足 < 1），放行进入新版本发布路径。早期版本曾因直接比较字符串导致 '2.0.10' <= '2.0.9' 误判，已于 a71318f 修复并于 3cf58d0 统一复用 jmcomic 内置实现。"
+          },
+          {
+            "kind": "note",
+            "badge": "LEGACY",
+            "label": "保留的网页抓取备用函数",
+            "text": "main.py#L50-L55 仍保留未启用的 fetch_apk_info_via_html()（正则抓取旧版发布页 /stray/），当前主链路已完全切换至移动端 API。"
+          }
+        ],
+        "callout": {
+          "title": "路径归一化兜底建议",
+          "status": "CODE AUDIT",
+          "tone": "warning",
+          "body": "建议将 get_download_path() 改为标准库 urllib.parse.urlparse(url).path，彻底避免依赖内置域名白名单解析，防止上游更换 CDN 域名时拼接出无效镜像链接。"
+        },
+        "links": [
+          {
+            "label": "main.py#L34-L64",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L34-L64"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e06",
+      "from": "check_script",
+      "to": "gha",
+      "kind": "message",
+      "label": "add_output() 写入 5 项 $GITHUB_OUTPUT",
+      "summary": "found_new=true · new_ver=2.1.13 · 双官网镜像 · desc 换行转义为 <p>",
+      "timestamp": "2026-11-11T08:38:19.700Z",
+      "durationMs": 35,
+      "segmentId": "seg_detect",
+      "style": "default",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "Shell 拼接风险",
+          "tone": "warning",
+          "icon": "info",
+          "tooltip": "add_output() 使用 os.system 双引号 echo 写入 $GITHUB_OUTPUT"
+        }
+      ],
+      "detail": {
+        "kicker": "STEP OUTPUT BRIDGE",
+        "heading": "向后续 Release / Commit 步骤传递上下文变量",
+        "statusLabel": "5 OUTPUTS WRITTEN",
+        "io": {
+          "inputLabel": "脚本生成的步骤输出键值",
+          "outputLabel": "写入 $GITHUB_OUTPUT 的最终变量",
+          "input": {
+            "mode": "CI (is_dev=false)",
+            "writer": "os.system('echo \"{k}={v}\" >> $GITHUB_OUTPUT')",
+            "newlineSanitizer": "desc.replace('\\r\\n', '\\n').replace('\\n', '<p>')"
+          },
+          "output": {
+            "new_ver": "2.1.13",
+            "found_new": "true",
+            "download_path1": "https://apk-portal.example/static/apk/2.1.13.apk",
+            "download_path2": "https://mirror-backup.example/static/apk/2.1.13.apk",
+            "desc": "1. 优化线路切换稳定性<p>2. 修复部分机型图片加载异常"
+          }
+        },
+        "callout": {
+          "title": "os.system 双引号 echo 边界风险（main.py#L19-L25）",
+          "status": "HARDENING",
+          "tone": "warning",
+          "body": "虽然脚本已将 \\r\\n 与 \\n 替换为 <p> 避免单行输出截断，但直接通过 os.system(f'echo \"{k}={v}\" >> $GITHUB_OUTPUT') 执行 Shell 命令：若上游更新日志 desc 含有双引号、反引号或 $ 符号，可能触发 Shell 展开或命令失败。改为直接以 Python 写 os.environ['GITHUB_OUTPUT'] 并使用 EOF delimiter 更安全。"
+        },
+        "links": [
+          {
+            "label": "main.py#L19-L25",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L19-L25"
+          },
+          {
+            "label": "main.py#L43-L46",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L43-L46"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e07",
+      "from": "check_script",
+      "to": "jm_mirror",
+      "kind": "call",
+      "label": "GET mirror-primary.example/static/apk/2.1.13.apk（主镜像失败）",
+      "summary": "op.yml 首选域名 503 超时（10.04s）· JmHtmlClient 触发域名轮换重试",
+      "timestamp": "2026-11-11T08:38:19.800Z",
+      "durationMs": 10042,
+      "segmentId": "seg_download",
+      "style": "tool",
+      "status": "error",
+      "badges": [
+        {
+          "text": "主镜像 503",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "自动切备域名",
+          "tone": "warning",
+          "icon": "retry"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "main.py → mirror-primary.example",
+        "body": "首选 HTML 镜像 mirror-primary.example 下载 2.1.13.apk 遭遇 503 超时（10.04s），JmHtmlClient 自动切换至 op.yml 备用域名。"
+      },
+      "detail": {
+        "kicker": "MIRROR FAILOVER · ATTEMPT 1/2",
+        "heading": "主镜像 mirror-primary.example 下载失败并触发容灾切换",
+        "statusLabel": "503 TIMEOUT",
+        "description": "download_new_ver() 调用 html_cl.get(download_path)；JmHtmlClient 按 op.yml 中 html: [mirror-primary.example, mirror-backup.example] 顺序首试 mirror-primary.example，节点异常后由 jmcomic 内置重试机制平滑切至下一域名。",
+        "io": {
+          "inputLabel": "Attempt 1 请求上下文",
+          "outputLabel": "主镜像错误响应与切换决策",
+          "input": {
+            "client": "JmHtmlClient",
+            "domainPool": ["mirror-primary.example", "mirror-backup.example"],
+            "selectedHost": "mirror-primary.example",
+            "path": "/static/apk/2.1.13.apk",
+            "attempt": 1
+          },
+          "output": {
+            "ok": false,
+            "host": "mirror-primary.example",
+            "statusCode": 503,
+            "error": {
+              "code": "MIRROR_GATEWAY_TIMEOUT",
+              "message": "Primary mirror mirror-primary.example returned HTTP 503 after 10042ms"
+            },
+            "retryable": true,
+            "fallbackHost": "mirror-backup.example"
+          },
+          "highlights": [
+            {
+              "path": "error.code",
+              "value": "MIRROR_GATEWAY_TIMEOUT",
+              "message": "主镜像节点不可用，触发 JmHtmlClient 域名池故障转移"
+            },
+            {
+              "path": "error.message",
+              "reason": true,
+              "message": "主镜像失败根因"
+            },
+            {
+              "path": "fallbackHost",
+              "value": "mirror-backup.example",
+              "message": "按 op.yml 顺序切换至次域名重试"
+            }
+          ]
+        },
+        "links": [
+          {
+            "label": "main.py#L28-L31",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L28-L31"
+          },
+          {
+            "label": "op.yml#L1-L4",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/op.yml#L1-L4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e08",
+      "from": "check_script",
+      "to": "jm_mirror",
+      "kind": "call",
+      "label": "GET mirror-backup.example/static/apk/2.1.13.apk（备镜像成功）",
+      "summary": "回退 op.yml 次域名 mirror-backup.example · HTTP 200 完成 APK 二进制拉取",
+      "timestamp": "2026-11-11T08:38:30.100Z",
+      "durationMs": 12850,
+      "segmentId": "seg_download",
+      "style": "tool",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "Attempt 2/2",
+          "tone": "info",
+          "icon": "retry"
+        },
+        {
+          "text": "容灾恢复",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "mirror-backup.example",
+        "body": "备用镜像 mirror-backup.example 返回 HTTP 200，成功下载 2.1.13.apk 安装包。"
+      },
+      "detail": {
+        "kicker": "MIRROR FAILOVER · ATTEMPT 2/2",
+        "heading": "备用镜像 mirror-backup.example 成功返回 APK 安装包",
+        "statusLabel": "HTTP 200 OK",
+        "io": {
+          "inputLabel": "Attempt 2 重试请求",
+          "outputLabel": "下载结果摘要",
+          "input": {
+            "client": "JmHtmlClient",
+            "selectedHost": "mirror-backup.example",
+            "path": "/static/apk/2.1.13.apk",
+            "attempt": 2
+          },
+          "output": {
+            "ok": true,
+            "host": "mirror-backup.example",
+            "statusCode": 200,
+            "contentType": "application/vnd.android.package-archive",
+            "targetFile": "./2.1.13.apk"
+          }
+        },
+        "links": [
+          {
+            "label": "main.py#L28-L31",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L28-L31"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e09",
+      "from": "check_script",
+      "to": "check_script",
+      "kind": "lifecycle",
+      "label": "落盘 2.1.13.apk 并覆写 APK_VERSION.txt",
+      "summary": "common.save_resp_content() + common.write_text('./APK_VERSION.txt', '2.1.13')",
+      "timestamp": "2026-11-11T08:38:43.000Z",
+      "durationMs": 190,
+      "segmentId": "seg_download",
+      "display": "dot",
+      "status": "ok",
+      "detail": {
+        "kicker": "LOCAL ARTIFACT WRITE",
+        "heading": "写入待发布 APK 与新版基线文件",
+        "statusLabel": "WRITTEN",
+        "fields": [
+          { "label": "APK 产物路径", "value": "./2.1.13.apk" },
+          { "label": "版本基线文件", "value": "./APK_VERSION.txt → 2.1.13" },
+          { "label": "文件工具来源", "value": "commonX (save_resp_content / write_text)" }
+        ],
+        "links": [
+          {
+            "label": "main.py#L30-L31",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L30-L31"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e10",
+      "from": "gha",
+      "to": "gh_release",
+      "kind": "call",
+      "label": "softprops/action-gh-release@v1 发布 v2.1.13",
+      "summary": "创建 Tag 2.1.13 · 上传 2.1.13.apk · 附带双镜像链接、iOS WebClip 指南与更新日志",
+      "timestamp": "2026-11-11T08:38:43.500Z",
+      "durationMs": 9200,
+      "segmentId": "seg_release",
+      "style": "tool",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "found_new == true",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "GitHub Releases",
+        "body": "发布正式 Release v2.1.13（Tag: 2.1.13），上传 2.1.13.apk 并生成含直链、官方镜像、iOS 安装指南与更新说明的发布正文。"
+      },
+      "detail": {
+        "kicker": "GITHUB RELEASE PUBLISH",
+        "heading": "发布正式 Release 并托管 APK 资产",
+        "statusLabel": "PUBLISHED",
+        "fields": [
+          { "label": "执行条件", "value": "steps.script.outputs.found_new == 'true'" },
+          { "label": "Release 标题", "value": "v2.1.13" },
+          { "label": "Tag 名称", "value": "2.1.13 (draft: false)" },
+          { "label": "Tag 绑定提交", "value": "885e475（Commit 尚未执行）" },
+          { "label": "上传附件", "value": "2.1.13.apk" }
+        ],
+        "markdown": "### Release 正文结构（auto_release.yml#L45-L76）\n- **GitHub 直链**：直接指向 `releases/download/2.1.13/2.1.13.apk`\n- **官网备用链接**：插入 `download_path1` (`apk-portal.example`)、`download_path2` (`mirror-backup.example`) 与发布页 `/stray/`\n- **iOS 安装指南**：内置 Safari 描述文件 (WebClip) 与主屏幕快捷方式步骤（提交 `86d764a` 新增）\n- **官方更新信息**：引用 `steps.script.outputs.desc`",
+        "io": {
+          "inputLabel": "action-gh-release 关键入参",
+          "outputLabel": "GitHub Release 发布结果",
+          "input": {
+            "uses": "softprops/action-gh-release@v1",
+            "name": "v2.1.13",
+            "tag_name": "2.1.13",
+            "draft": false,
+            "files": "2.1.13.apk"
+          },
+          "output": {
+            "published": true,
+            "releaseName": "v2.1.13",
+            "tagName": "2.1.13",
+            "targetCommitish": "885e475",
+            "assetUploaded": "2.1.13.apk"
+          }
+        },
+        "links": [
+          {
+            "label": "auto_release.yml#L36-L76",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L36-L76"
+          },
+          {
+            "label": "查看 Release v2.1.13",
+            "href": "https://github.com/hect0x7/JMComic-APK/releases/tag/2.1.13"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e11",
+      "from": "gha",
+      "to": "git_repo",
+      "kind": "call",
+      "label": "Commit 并推送 APK_VERSION.txt（发现 2 项标签漂移）",
+      "summary": "推送 6eb0982 · Release Tag 2.1.13 落后 1 提交 · 本地 v2.1.13 漏推",
+      "timestamp": "2026-11-11T08:38:53.000Z",
+      "durationMs": 2800,
+      "segmentId": "seg_release",
+      "style": "emphasis",
+      "status": "warning",
+      "badges": [
+        {
+          "text": "Tag 落后 1 提交",
+          "tone": "warning",
+          "icon": "alert"
+        },
+        {
+          "text": "v2.1.13 未推送",
+          "tone": "warning",
+          "icon": "alert"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Git 仓库 (master)",
+        "body": "提交 6eb0982 将 APK_VERSION.txt 推进至 2.1.13 并推送至 master；但 Release Tag 2.1.13 仍指向旧提交 885e475，且本地附注标签 v2.1.13 未随 git push 同步。"
+      },
+      "detail": {
+        "kicker": "WORKFLOW ORDER & TAG AUDIT",
+        "heading": "Commit 晚于 Release 执行且 git push 未携带 --tags",
+        "statusLabel": "PUSHED WITH DRIFT",
+        "description": "根据仓库真实提交与标签历史核验，Commit 步骤虽成功推送 APK_VERSION.txt 更新（6eb0982），但工作流编排存在两项长期可观测的标签漂移现象。",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "TAG LOCAL",
+            "label": "创建本地附注标签 v2.1.13",
+            "text": "执行 git tag -a \"v$version\" -m \"Version $version\"，在临时 Runner 本地打上 v2.1.13（此时尚未提交 APK_VERSION.txt）。"
+          },
+          {
+            "kind": "action",
+            "badge": "COMMIT",
+            "label": "提交基线文件变更",
+            "text": "执行 git add ./APK_VERSION.txt && git commit -m \"update APK_VERSION.txt\"，生成提交 6eb0982（APK_VERSION.txt: 2.1.12 → 2.1.13）。"
+          },
+          {
+            "kind": "branch",
+            "badge": "DRIFT",
+            "label": "git push 未同步本地标签",
+            "text": "仅执行 git push（未指定 --tags 或 --follow-tags），因此 master 推进至 6eb0982，而本地 v2.1.13 标签随 Runner 销毁丢失。"
+          }
+        ],
+        "io": {
+          "inputLabel": "Commit 步骤执行命令（auto_release.yml#L82-L88）",
+          "outputLabel": "远端仓库最终状态核验",
+          "input": {
+            "commands": [
+              "git tag -a \"v2.1.13\" -m \"Version 2.1.13\"",
+              "git add ./APK_VERSION.txt",
+              "git commit -m \"update APK_VERSION.txt\"",
+              "git push"
+            ]
+          },
+          "output": {
+            "pushedCommit": "6eb0982",
+            "apkVersionOnMaster": "2.1.13",
+            "releaseTag": "2.1.13",
+            "releaseTagCommit": "885e475",
+            "apkVersionAtReleaseTag": "2.1.12",
+            "localAnnotatedTagPushed": false
+          },
+          "highlights": [
+            {
+              "path": "apkVersionAtReleaseTag",
+              "value": "2.1.12",
+              "message": "因 Release 在 Commit 之前运行，Tag 2.1.13 检出的 APK_VERSION.txt 滞后 1 个版本"
+            },
+            {
+              "path": "localAnnotatedTagPushed",
+              "value": false,
+              "reason": true,
+              "message": "git push 缺少 --tags，本地创建的 v2.1.13 附注标签从未推送至远端"
+            }
+          ]
+        },
+        "callout": {
+          "title": "修复建议：调换步骤顺序并统一单一 Tag 命名",
+          "status": "RECOMMENDATION",
+          "tone": "warning",
+          "body": "将 Commit 步骤前移至 Release 之前，确保 Release Tag 直接绑定到包含最新 APK_VERSION.txt 的提交 6eb0982；同时删除 Commit 中未被推送的冗余 `git tag -a \"v$version\"`，统一由 action-gh-release 管理版本 Tag。"
+        },
+        "links": [
+          {
+            "label": "auto_release.yml#L78-L89",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L78-L89"
+          },
+          {
+            "label": "查看提交 6eb0982",
+            "href": "https://github.com/hect0x7/JMComic-APK/commit/6eb0982ddfcc3b94b4225f52cc7583ce8e44d5d7"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e12",
+      "from": "git_repo",
+      "to": "gha",
+      "kind": "message",
+      "label": "GITHUB_TOKEN 推送不触发递归工作流",
+      "summary": "工作流虽监听 on: push，但内置 GITHUB_TOKEN 推送会被平台自动抑制二次触发",
+      "timestamp": "2026-11-11T08:38:56.000Z",
+      "durationMs": 120,
+      "segmentId": "seg_release",
+      "style": "dashed",
+      "display": "inline",
+      "status": "ok",
+      "detail": {
+        "kicker": "ANTI-RECURSION GUARD",
+        "heading": "GitHub Actions 防循环触发机制",
+        "statusLabel": "SUPPRESSED",
+        "callout": {
+          "title": "为何 on: push 不会引发无限自循环",
+          "status": "PLATFORM BEHAVIOR",
+          "tone": "info",
+          "body": "auto_release.yml 同时声明了 push 与 schedule 触发条件；Commit 步骤使用默认的 GITHUB_TOKEN 推送 6eb0982，GitHub 平台默认阻断 GITHUB_TOKEN 产生的 push 事件再次触发工作流，从而保证单次发版安全收敛。"
+        },
+        "links": [
+          {
+            "label": "auto_release.yml#L6-L13",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L6-L13"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e13",
+      "from": "check_script",
+      "to": "jm_api",
+      "kind": "call",
+      "label": "下一周期 (+2h) 巡检：api_cl.setting()",
+      "summary": "检出 6eb0982（cur_ver=2.1.13）· 远端仍返回 jm3_version=2.1.13",
+      "timestamp": "2026-11-11T10:00:15.000Z",
+      "durationMs": 1180,
+      "segmentId": "seg_idempotent",
+      "style": "tool",
+      "status": "ok",
+      "detail": {
+        "kicker": "NEXT CRON TICK · 10:00 UTC",
+        "heading": "两小时后常规巡检确认版本无变化",
+        "statusLabel": "UP TO DATE",
+        "io": {
+          "inputLabel": "巡检上下文",
+          "outputLabel": "版本比对结果",
+          "input": {
+            "trigger": "schedule (0 */2 * * *)",
+            "checkedOutCommit": "6eb0982",
+            "cur_ver": "2.1.13"
+          },
+          "output": {
+            "jm3_version": "2.1.13",
+            "compareResult": 0,
+            "found_new": false
+          }
+        },
+        "links": [
+          {
+            "label": "main.py#L36-L41",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L36-L41"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e14",
+      "from": "check_script",
+      "to": "check_script",
+      "kind": "lifecycle",
+      "label": "compare_versions == 0，幂等跳过后续发布",
+      "summary": "写入 found_new=false 后直接 return，不发起 APK 下载",
+      "timestamp": "2026-11-11T10:00:16.200Z",
+      "durationMs": 5,
+      "segmentId": "seg_idempotent",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "found_new=false",
+          "tone": "neutral",
+          "icon": "info"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "main.py",
+        "body": "10:00 UTC 周期复检版本与基线一致（2.1.13 == 2.1.13），写入 found_new=false 后幂等跳过发布。"
+      },
+      "detail": {
+        "kicker": "IDEMPOTENT SKIP",
+        "heading": "无新版本时幂等返回 check_apk()",
+        "statusLabel": "SKIPPED",
+        "description": "JmcomicText.compare_versions('2.1.13', '2.1.13') 返回 0（满足 < 1 条件），脚本写入 found_new=false 后直接 return，干净跳过全部 APK 下载、Release 发布与 Git 提交动作。",
+        "callout": {
+          "title": "版本无更新，幂等跳过",
+          "status": "NO_NEW_VERSION",
+          "tone": "neutral",
+          "body": "本周期线上版本与仓库 APK_VERSION.txt 一致，短路返回属于预期内的幂等保护行为，零冗余下载与零重复发版。"
+        },
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "GATE",
+            "label": "版本门禁求值",
+            "text": "JmcomicText.compare_versions('2.1.13', '2.1.13') == 0 < 1 成立。"
+          },
+          {
+            "kind": "action",
+            "badge": "OUTPUT",
+            "label": "标记无更新并返回",
+            "text": "调用 add_output('found_new', 'false') 后立即 return。"
+          }
+        ],
+        "links": [
+          {
+            "label": "main.py#L39-L41",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/main.py#L39-L41"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e15",
+      "from": "check_script",
+      "to": "gha",
+      "kind": "message",
+      "label": "跳过 Release 与 Commit，空跑零写操作收尾",
+      "summary": "if: ${{ steps.script.outputs.found_new == 'true'}} 求值为 false",
+      "timestamp": "2026-11-11T10:00:16.400Z",
+      "durationMs": 15,
+      "segmentId": "seg_idempotent",
+      "style": "dashed",
+      "display": "inline",
+      "status": "muted",
+      "detail": {
+        "kicker": "CONDITIONAL STEPS SKIPPED",
+        "heading": "下游发布与提交步骤均被条件跳过",
+        "statusLabel": "NO-OP COMPLETED",
+        "fields": [
+          { "label": "steps.script.outputs.new_ver", "value": "2.1.13" },
+          { "label": "steps.script.outputs.found_new", "value": "false" },
+          { "label": "Release 步骤", "value": "Skipped" },
+          { "label": "Commit 步骤", "value": "Skipped" }
+        ],
+        "links": [
+          {
+            "label": "auto_release.yml#L37",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L37"
+          },
+          {
+            "label": "auto_release.yml#L79",
+            "href": "https://github.com/hect0x7/JMComic-APK/blob/885e475/.github/workflows/auto_release.yml#L79"
+          }
+        ]
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss_mirror_503",
+      "kind": "error",
+      "source": "JmHtmlClient.get",
+      "actor": "jm_mirror",
+      "message": "主镜像 mirror-primary.example 下载 /static/apk/2.1.13.apk 返回 503 超时，已由 op.yml 备用域名 mirror-backup.example 容灾恢复",
+      "eventId": "e07",
+      "timestamp": "2026-11-11T08:38:19.800Z",
+      "durationMs": 10042,
+      "detail": "op.yml 配置了 [mirror-primary.example, mirror-backup.example] 两个 HTML 域名；若两节点同时波动，工作流暂无回退至 apk-portal.example 下载的兜底配置。"
+    },
+    {
+      "id": "iss_tag_drift",
+      "kind": "warning",
+      "source": "auto_release.yml (Release → Commit)",
+      "actor": "gha",
+      "message": "Release 早于 Commit 执行导致 Tag 2.1.13 指向更新前提交 885e475，且 git push 漏带 --tags 未推送本地 v2.1.13 标签",
+      "eventId": "e11",
+      "timestamp": "2026-11-11T08:38:53.000Z",
+      "durationMs": 2800,
+      "detail": "仓库历史标签 2.1.13(885e475)、2.1.12(39f907e)、2.1.11(beda0e4) 均存在同款 1-commit 偏移；建议先 Commit 再 Release 并移除冗余 git tag -a。"
+    },
+    {
+      "id": "iss_output_shell",
+      "kind": "warning",
+      "source": "main.py::add_output",
+      "actor": "check_script",
+      "message": "add_output() 使用 os.system 双引号 echo 拼接 $GITHUB_OUTPUT，desc 含双引号或 $ 符号时存在 Shell 展开/截断风险",
+      "eventId": "e06",
+      "timestamp": "2026-11-11T08:38:19.700Z",
+      "detail": "建议改用 Python 文件句柄追加 os.environ['GITHUB_OUTPUT'] 并采用多行 heredoc delimiter，替代 os.system 命令行拼接。"
+    },
+    {
+      "id": "iss_path_fallback",
+      "kind": "inefficiency",
+      "source": "main.py::get_download_path",
+      "actor": "check_script",
+      "message": "get_download_path() 异常兜底分支未剥离域名段，上游更换非内置 CDN 域名时将导致镜像下载 URL 拼接畸形",
+      "eventId": "e05",
+      "timestamp": "2026-11-11T08:38:19.600Z",
+      "detail": "使用 urllib.parse.urlparse(url).path 可在不依赖内置域名表的前提下稳定提取相对路径。"
+    }
+  ]
+}

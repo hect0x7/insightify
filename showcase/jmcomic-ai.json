@@ -1,0 +1,1628 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hect0x7/insightify/main/schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "JMComic AI 后台批量下载、导出校验拦截与断点续下全链路",
+    "subtitle": "基于 jmai CLI + 无守护独立 Worker + TaskStore OS 文件锁租约 + JmSyncRuntime 分层并发的真实执行链路追踪",
+    "locale": "zh",
+    "theme": "auto",
+    "generatedAt": "2026-04-12T08:15:15.000Z",
+    "source": "hect0x7/jmcomic-ai (v0.1.11)",
+    "tags": [
+      "CLI / Agent",
+      "Background Worker",
+      "OS File Lease",
+      "Cooperative Cancel",
+      "Selective Retry"
+    ]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "仓库版本",
+        "value": "hect0x7/jmcomic-ai@bbbc918",
+        "href": "https://github.com/hect0x7/jmcomic-ai/commit/bbbc918",
+        "copyable": true
+      },
+      {
+        "label": "初始批次",
+        "value": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+        "copyable": true
+      },
+      {
+        "label": "续下批次",
+        "value": "batch-3c7d9e10a5b248f6b1e4c8d07a9f2153",
+        "copyable": true
+      }
+    ],
+    "links": [
+      {
+        "label": "GitHub 仓库",
+        "href": "https://github.com/hect0x7/jmcomic-ai",
+        "icon": "repo"
+      },
+      {
+        "label": "下载工作流文档",
+        "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/skills/jmcomic/references/download_workflows.md",
+        "icon": "docs"
+      },
+      {
+        "label": "批量下载状态机",
+        "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py",
+        "icon": "trace"
+      },
+      {
+        "label": "TaskStore 与租约",
+        "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py",
+        "icon": "logs"
+      }
+    ],
+    "verdict": {
+      "label": "执行结论",
+      "category": "取消后定向续下成功（3 / 3 交付）",
+      "status": "RECOVERED",
+      "tone": "success",
+      "code": "RETRY_RECOVERED_3_OF_3",
+      "summary": "预检阶段提前拦截缺失的 img2pdf 并降级为 ZIP 导出；执行期 422901 图片落盘但 ZIP 缺失触发 ExportFailed，Agent 经 task cancel 协作中止批次并等待 OS 租约释放，随后 task retry 跳过已完成的 422866 且复用 18 张本地缓存图，最终 3 个目标及 ZIP 产物全部交付。"
+    }
+  },
+  "metrics": [
+    {
+      "label": "端到端耗时",
+      "value": "14.4",
+      "unit": "s",
+      "tone": "info",
+      "tooltip": "从离线计划预检、后台启动、取消收尾到续下批次最终完成的完整壁钟时长"
+    },
+    {
+      "label": "最终交付",
+      "value": "3 / 3",
+      "unit": "本",
+      "tone": "success",
+      "tooltip": "去重后的 3 本目标漫画及对应 ZIP 导出文件全部落盘校验通过"
+    },
+    {
+      "label": "缓存复用",
+      "value": 18,
+      "unit": "张",
+      "tone": "success",
+      "tooltip": "续下 422901 时上游 jmcomic 自动复用首次批次已下载的 18 张源图"
+    },
+    {
+      "label": "前置与产物拦截",
+      "value": 2,
+      "unit": "次",
+      "tone": "error",
+      "tooltip": "plan() 拦截缺失依赖 img2pdf（1 次）+ 422901 触发 ExportFailed 校验拦截（1 次）"
+    },
+    {
+      "label": "控制轮询间隔",
+      "value": 250,
+      "unit": "ms",
+      "tone": "neutral",
+      "tooltip": "DownloadTasks._run() 轮询 .cancel.json 取消信号与刷新 heartbeat_at 的固定周期"
+    }
+  ],
+  "participants": [
+    {
+      "id": "agent",
+      "label": "AI Agent / CLI",
+      "sublabel": "cli.py · download_cli.py",
+      "color": "#2563eb",
+      "status": "编排发起与轮询",
+      "description": "负责接收自然语言编排指令，依次调用 jmai download 与 jmai task status/cancel/retry 子命令。"
+    },
+    {
+      "id": "launcher",
+      "label": "Background Launcher",
+      "sublabel": "background.py",
+      "color": "#0891b2",
+      "status": "短程启动器",
+      "description": "无守护进程按次启动器，负责校验参数、预留任务、拉起独立 Worker 进程并等待 .ready.json 就绪握手。"
+    },
+    {
+      "id": "store",
+      "label": "TaskStore & Lease",
+      "sublabel": "task_store.py",
+      "color": "#7c3aed",
+      "status": "原子快照 + OS 锁",
+      "description": "基于原子替换 JSON 报告、owner_nonce 令牌与 flock/msvcrt.locking 文件锁的跨进程状态与取消信号中枢。"
+    },
+    {
+      "id": "worker",
+      "label": "Download Worker",
+      "sublabel": "worker.py · downloads.py",
+      "color": "#059669",
+      "status": "任务持有子进程",
+      "description": "独立子进程任务执行器，持有 OS 租约、冻结配置快照、维护 250ms 控制轮询与下载后导出产物校验。"
+    },
+    {
+      "id": "runtime",
+      "label": "JMComic Runtime",
+      "sublabel": "jmcomic 2.7.12",
+      "color": "#d97706",
+      "status": "三层并发引擎",
+      "description": "上游 JmSyncRuntime 与 download_batch 引擎，共享 album/photo/image 线程池并执行缓存复用与导出插件。"
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg-plan",
+      "label": "阶段 1 · 下载前预览与依赖拦截",
+      "owner": "agent",
+      "fromEventId": "e1",
+      "toEventId": "e3",
+      "tone": "info",
+      "links": [
+        {
+          "label": "cli.py#L357-L414",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/cli.py#L357-L414",
+          "title": "download_command 参数校验与路由"
+        },
+        {
+          "label": "downloads.py#L71-L123",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L71-L123",
+          "title": "DownloadTasks.plan() 规范化与依赖预检"
+        }
+      ]
+    },
+    {
+      "id": "seg-launch",
+      "label": "阶段 2 · 无守护后台启动与 OS 租约握手",
+      "owner": "launcher",
+      "fromEventId": "e4",
+      "toEventId": "e8",
+      "tone": "info",
+      "links": [
+        {
+          "label": "background.py#L14-L100",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/background.py#L14-L100",
+          "title": "launch_background 启动与就绪轮询"
+        },
+        {
+          "label": "worker.py#L11-L42",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/worker.py#L11-L42",
+          "title": "worker.execute 租约接管与 .ready.json 发布"
+        }
+      ]
+    },
+    {
+      "id": "seg-exec",
+      "label": "阶段 3 · 分层并发执行、ExportFailed 拦截与协作取消",
+      "owner": "worker",
+      "fromEventId": "e9",
+      "toEventId": "e13",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "downloads.py#L249-L455",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L249-L455",
+          "title": "_poll_control、ExportFailed 与取消保留逻辑"
+        },
+        {
+          "label": "task_store.py#L144-L204",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L144-L204",
+          "title": "跨进程状态探活与 .cancel.json 写入"
+        }
+      ]
+    },
+    {
+      "id": "seg-retry",
+      "label": "阶段 4 · 未完成项定向重试与缓存复用收尾",
+      "owner": "launcher",
+      "fromEventId": "e14",
+      "toEventId": "e16",
+      "tone": "success",
+      "links": [
+        {
+          "label": "background.py#L147-L159",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/background.py#L147-L159",
+          "title": "launch_retry 续下启动入口"
+        },
+        {
+          "label": "task_store.py#L248-L267",
+          "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L248-L267",
+          "title": "retry_parameters 未完成项提取规则"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e1",
+      "from": "agent",
+      "to": "agent",
+      "kind": "message",
+      "display": "inline",
+      "status": "ok",
+      "segmentId": "seg-plan",
+      "timestamp": "2026-04-12T08:15:00.000Z",
+      "durationMs": 5,
+      "label": "发起批量下载预览请求（含重复 ID 与 zip,pdf 导出）",
+      "summary": "输入 4 个 ID（422866 重复出现），请求并发配额 2/4/16 并启用 --plan --json 预检",
+      "badges": [
+        {
+          "text": "输入 4 项",
+          "tone": "neutral",
+          "icon": "info"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "AI Agent",
+        "body": "执行 jmai download --ids 422866,422901,422866,422955 --album-workers 2 --photo-workers 4 --image-workers 16 --export zip,pdf --plan --json，先做无下载预检。"
+      },
+      "detail": {
+        "kicker": "CLI Entry",
+        "heading": "jmai download --plan 预检入口",
+        "statusLabel": "已受理",
+        "quote": {
+          "label": "执行命令",
+          "text": "jmai download --ids 422866,422901,422866,422955 --album-workers 2 --photo-workers 4 --image-workers 16 --export zip,pdf --plan --json"
+        },
+        "fields": [
+          {
+            "label": "CLI 入口函数",
+            "value": "jmcomic_ai.cli:download_command"
+          },
+          {
+            "label": "模式",
+            "value": "kind=album, plan=true, details=false"
+          },
+          {
+            "label": "原始输入列表",
+            "value": "[\"422866\", \"422901\", \"422866\", \"422955\"]（含 1 项重复）",
+            "wide": true
+          },
+          {
+            "label": "请求导出格式",
+            "value": "zip, pdf"
+          }
+        ],
+        "links": [
+          {
+            "label": "查看 cli.py download_command",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/cli.py#L357-L394"
+          },
+          {
+            "label": "查看 download_cli.py run_download",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/download_cli.py#L15-L33"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e2",
+      "from": "agent",
+      "to": "worker",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "error",
+      "segmentId": "seg-plan",
+      "timestamp": "2026-04-12T08:15:00.045Z",
+      "durationMs": 42,
+      "label": "plan_download() 拦截缺失依赖 img2pdf",
+      "summary": "DownloadTasks.plan() 探针未检测到 img2pdf，拒绝进入下载阶段并返回可操作错误",
+      "badges": [
+        {
+          "text": "缺少 img2pdf",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "零网络请求",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "detail": {
+        "kicker": "Pre-flight Guard",
+        "heading": "DownloadTasks.plan() 导出依赖前置校验失败",
+        "statusLabel": "VALIDATION ERROR",
+        "description": "PDF 导出强依赖 img2pdf；代码在计划阶段即用 importlib.util.find_spec 拦截，不静默安装依赖。",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "1",
+            "label": "ID 规范化与保序去重",
+            "text": "normalize_ids() 校验 1..500 长度与正整数格式，将 4 个输入保序去重为 3 个唯一 ID。",
+            "meta": "downloads.py:45-57"
+          },
+          {
+            "kind": "condition",
+            "badge": "2",
+            "label": "并发与导出白名单校验",
+            "text": "核验 album_workers=2、photo_workers=4、image_workers=16 为正整数，且 zip/pdf 均在 EXPORTS 白名单内。",
+            "meta": "downloads.py:83-102"
+          },
+          {
+            "kind": "branch",
+            "badge": "3",
+            "label": "PDF 依赖探针命中缺失",
+            "text": "importlib.util.find_spec(\"img2pdf\") 返回 None，立即抛出 ValueError 并由 plan_download() 封装为 status=error。",
+            "meta": "downloads.py:103-107",
+            "items": [
+              {
+                "label": "探针模块",
+                "value": "img2pdf"
+              },
+              {
+                "label": "退出码",
+                "value": "1（任务/业务校验失败，未分配 task_id）"
+              }
+            ]
+          }
+        ],
+        "io": {
+          "inputLabel": "plan_download() 入参",
+          "outputLabel": "拦截返回 JSON",
+          "input": {
+            "ids": [
+              "422866",
+              "422901",
+              "422866",
+              "422955"
+            ],
+            "kind": "album",
+            "album_workers": 2,
+            "photo_workers": 4,
+            "image_workers": 16,
+            "export_formats": [
+              "zip",
+              "pdf"
+            ],
+            "include_details": false
+          },
+          "output": {
+            "status": "error",
+            "error": "PDF export requires img2pdf; install it with: pip install img2pdf"
+          },
+          "highlights": [
+            {
+              "path": "status",
+              "value": "error",
+              "message": "前置依赖校验未通过，未分配任务槽位"
+            },
+            {
+              "path": "error",
+              "reason": true,
+              "message": "downloads.py:107 返回的可操作修复提示"
+            }
+          ]
+        },
+        "callout": {
+          "title": "为何在计划阶段提前失败而非运行期报错",
+          "status": "Fail-Fast",
+          "tone": "warning",
+          "body": "在真正发起网络请求与落盘前阻断缺失依赖，避免整批图片下载完成后才因无法生成 PDF 而失败，同时遵守不擅自修改用户 Python 环境的原则。"
+        },
+        "links": [
+          {
+            "label": "downloads.py#L103-L107",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L103-L107"
+          },
+          {
+            "label": "core.py#L863-L905",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/core.py#L863-L905"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e3",
+      "from": "agent",
+      "to": "worker",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-plan",
+      "timestamp": "2026-04-12T08:15:00.180Z",
+      "durationMs": 36,
+      "label": "降级为 --export zip 通过离线计划预检",
+      "summary": "去除 pdf 依赖后校验通过：去重 1 项，确认输出根目录与 2/4/16 并发配额",
+      "badges": [
+        {
+          "text": "duplicates_removed=1",
+          "tone": "info",
+          "icon": "info"
+        },
+        {
+          "text": "预检通过",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Plan Verified",
+        "heading": "离线下载计划生成完毕",
+        "statusLabel": "SUCCESS",
+        "fields": [
+          {
+            "label": "去重后队列",
+            "value": "422866, 422901, 422955"
+          },
+          {
+            "label": "重复项移除",
+            "value": "1"
+          },
+          {
+            "label": "输出根目录",
+            "value": "/workspace/downloads"
+          },
+          {
+            "label": "是否触发网络请求",
+            "value": "false（include_details=false）"
+          }
+        ],
+        "io": {
+          "inputLabel": "降级后预检参数",
+          "outputLabel": "plan_download() 返回结构",
+          "input": {
+            "ids": [
+              "422866",
+              "422901",
+              "422866",
+              "422955"
+            ],
+            "kind": "album",
+            "album_workers": 2,
+            "photo_workers": 4,
+            "image_workers": 16,
+            "export_formats": [
+              "zip"
+            ],
+            "include_details": false
+          },
+          "output": {
+            "status": "success",
+            "ids": [
+              "422866",
+              "422901",
+              "422955"
+            ],
+            "kind": "album",
+            "album_workers": 2,
+            "photo_workers": 4,
+            "image_workers": 16,
+            "export_formats": [
+              "zip"
+            ],
+            "duplicates_removed": 1,
+            "base_dir": "/workspace/downloads",
+            "workers": {
+              "album": 2,
+              "photo": 4,
+              "image": 16
+            },
+            "details": [],
+            "network_requested": false
+          }
+        },
+        "links": [
+          {
+            "label": "downloads.py#L109-L123",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L109-L123"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e4",
+      "from": "agent",
+      "to": "launcher",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-launch",
+      "timestamp": "2026-04-12T08:15:00.420Z",
+      "durationMs": 215,
+      "label": "launch_background() 发起无守护后台下载",
+      "summary": "jmai download --background 经 from_arguments() 进入后台启动路径，默认就绪超时 15s",
+      "detail": {
+        "kicker": "Background Launcher",
+        "heading": "解析配置路径与执行目录后启动后台任务",
+        "statusLabel": "LAUNCHING",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "1",
+            "label": "CLI 互斥参数检查",
+            "text": "确认 --background 未与 --plan 或 --details 混用，且 --ids/--file/--retry 仅选其一。",
+            "meta": "cli.py:380-387, background.py:164-165"
+          },
+          {
+            "kind": "action",
+            "badge": "2",
+            "label": "解析配置路径与工作目录",
+            "text": "调用 resolve_option_path()（优先级：CLI > JM_OPTION_PATH > ~/.jmcomic/option.yml）并核验 execution_cwd 为有效目录，确保相对路径在续下时语义一致。",
+            "meta": "core.py:328-370, background.py:54-57"
+          }
+        ],
+        "fields": [
+          {
+            "label": "option_path",
+            "value": "~/.jmcomic/option.yml"
+          },
+          {
+            "label": "task_dir",
+            "value": "~/.jmcomic-ai/logs"
+          },
+          {
+            "label": "startup_timeout",
+            "value": "15s（最小启动宽限期 30s）"
+          }
+        ],
+        "links": [
+          {
+            "label": "cli.py#L395-L398",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/cli.py#L395-L398"
+          },
+          {
+            "label": "background.py#L14-L59",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/background.py#L14-L59"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e5",
+      "from": "launcher",
+      "to": "store",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-launch",
+      "timestamp": "2026-04-12T08:15:00.438Z",
+      "durationMs": 14,
+      "label": "TaskStore.reserve() 原子预留任务报告与请求文件",
+      "summary": "生成 batch-8f4c... 与 32 位 owner_nonce，以 0o600 临时文件原子替换落盘",
+      "badges": [
+        {
+          "text": "atomic_json",
+          "tone": "info",
+          "icon": "check"
+        },
+        {
+          "text": "零凭据快照",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Task Reservation",
+        "heading": "原子创建 .json 初始状态与 .request.json 契约",
+        "statusLabel": "RESERVED",
+        "markdown": "### 原子写与安全边界\n- **权限隔离**：`atomic_json()` 使用 `os.O_CREAT | os.O_EXCL` 以 `0o600` 权限先写 `.tmp` 文件并 `flush()`，再做最多 20 次带退避的 `replace()` 以兼容 Windows 文件共享瞬态锁。\n- **凭据不落盘**：`.request.json` 仅保存 `option_path` 路径引用，绝不把 `option.yml` 中的账号 Cookie 快照写入任务目录。",
+        "io": {
+          "inputLabel": "预留请求参数",
+          "outputLabel": "初始任务快照（.json）",
+          "input": {
+            "ids": [
+              "422866",
+              "422901",
+              "422955"
+            ],
+            "kind": "album",
+            "album_workers": 2,
+            "photo_workers": 4,
+            "image_workers": 16,
+            "export_formats": [
+              "zip"
+            ]
+          },
+          "output": {
+            "schema_version": 1,
+            "task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "status": "queued",
+            "owner_nonce": "a19e4b7c0d2f48319e6a5c2b8f10d4e7",
+            "owner_pid": null,
+            "ready": false,
+            "execution_mode": "background",
+            "unfinished_ids": [
+              "422866",
+              "422901",
+              "422955"
+            ],
+            "report_path": "~/.jmcomic-ai/logs/batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041.json",
+            "worker_log_path": "~/.jmcomic-ai/logs/batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041.worker.log"
+          }
+        },
+        "links": [
+          {
+            "label": "task_store.py#L45-L64",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L45-L64"
+          },
+          {
+            "label": "task_store.py#L206-L245",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L206-L245"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e6",
+      "from": "launcher",
+      "to": "worker",
+      "kind": "lifecycle",
+      "display": "dot",
+      "status": "ok",
+      "segmentId": "seg-launch",
+      "timestamp": "2026-04-12T08:15:00.460Z",
+      "durationMs": 120,
+      "label": "Popen 拉起独立短生命周期 Worker 子进程",
+      "summary": "python -B -m jmcomic_ai.worker，封闭 stdin、独立进程组，并由守护线程回收子进程",
+      "detail": {
+        "kicker": "Subprocess Spawn",
+        "heading": "跨平台脱离终端的子进程启动配置",
+        "statusLabel": "SPAWNED",
+        "fields": [
+          {
+            "label": "启动命令",
+            "value": "python -B -m jmcomic_ai.worker --task-id batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041 --task-dir ~/.jmcomic-ai/logs",
+            "wide": true
+          },
+          {
+            "label": "I/O 重定向",
+            "value": "stdin=DEVNULL, stdout/stderr -> .worker.log"
+          },
+          {
+            "label": "进程隔离标志",
+            "value": "POSIX: start_new_session=True / Win32: CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP",
+            "wide": true
+          },
+          {
+            "label": "僵尸进程防护",
+            "value": "后台 daemon 线程执行 process.wait()"
+          }
+        ],
+        "links": [
+          {
+            "label": "background.py#L60-L88",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/background.py#L60-L88"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e7",
+      "from": "worker",
+      "to": "store",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-launch",
+      "timestamp": "2026-04-12T08:15:00.585Z",
+      "durationMs": 22,
+      "label": "TaskLease.acquire() 获取 OS 排他锁并核验 nonce",
+      "summary": "锁定 .lock 文件、核对 owner_nonce 一致性、写入 owner_pid 并检查预启动取消信号",
+      "badges": [
+        {
+          "text": "OS 排他锁",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Lease Ownership",
+        "heading": "worker.execute() 获取执行所有权",
+        "statusLabel": "LEASE HELD",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "1",
+            "label": "获取非阻塞文件锁",
+            "text": "对 <task_id>.lock 调用 fcntl.flock(LOCK_EX | LOCK_NB)（Windows 使用 msvcrt.locking(LK_NBLCK)）获取 OS 级排他租约。",
+            "meta": "task_store.py:88-109"
+          },
+          {
+            "kind": "condition",
+            "badge": "2",
+            "label": "owner_nonce 身份核对",
+            "text": "比对 .request.json 与 .json 中的 owner_nonce 是否一致，拒绝陈旧或篡改请求。",
+            "meta": "worker.py:18-19"
+          },
+          {
+            "kind": "action",
+            "badge": "3",
+            "label": "登记 PID 与预启动取消检查",
+            "text": "写回 owner_pid 与 heartbeat_at，并检查 .cancel.json 是否在启动窗口内已被提前写入。",
+            "meta": "worker.py:24-29"
+          }
+        ],
+        "callout": {
+          "title": "为何采用 OS 文件锁而非单纯 PID 探活",
+          "status": "Crash-Safe",
+          "tone": "info",
+          "body": "一旦 Worker 进程被异常终止或机器掉电，操作系统内核会立即释放文件锁，彻底消除 PID 复用导致的误判；后续查询进程可安全接管锁并将未落盘终态标记为 interrupted。"
+        },
+        "links": [
+          {
+            "label": "worker.py#L14-L29",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/worker.py#L14-L29"
+          },
+          {
+            "label": "task_store.py#L81-L140",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L81-L140"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e8",
+      "from": "worker",
+      "to": "store",
+      "kind": "call",
+      "style": "emphasis",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-launch",
+      "timestamp": "2026-04-12T08:15:00.620Z",
+      "durationMs": 58,
+      "label": "冻结配置快照并发布 .ready.json 完成就绪握手",
+      "summary": "DownloadTasks.start() 深拷贝 option 快照并启动异步 runner，Launcher 50ms 轮询命中后返回 queued",
+      "badges": [
+        {
+          "text": "就绪握手完成",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Background Launcher",
+        "body": "Worker 已写入匹配的 .ready.json，启动器向 Agent 返回 task_id=batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041（status=queued）并退出当前 CLI 进程。"
+      },
+      "detail": {
+        "kicker": "Readiness Handshake",
+        "heading": "配置冻结与跨进程就绪确认",
+        "statusLabel": "READY",
+        "markdown": "### 配置隔离与并发上限\n- **并发保护**：单进程 `DownloadTasks.start()` 限制同时活跃批次不超过 `4` 个，超过即拒绝并返回明确错误。\n- **配置冻结**：深拷贝 `download` / `client` / `plugins` / `auth` 的 `src_dict` 并覆盖本批次 `photo_workers` / `image_workers`，不回写磁盘 `option.yml`。\n- **就绪握手**：`worker.py:41` 原子写入 `.ready.json`（含 `owner_nonce`），`launch_background()` 在 50ms 轮询循环内确认就绪后立即返回。",
+        "io": {
+          "inputLabel": ".ready.json 握手文件",
+          "outputLabel": "Launcher 返回给 CLI / Agent",
+          "input": {
+            "task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "owner_nonce": "a19e4b7c0d2f48319e6a5c2b8f10d4e7"
+          },
+          "output": {
+            "task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "status": "queued",
+            "ready": true,
+            "execution_mode": "background",
+            "unfinished_ids": [
+              "422866",
+              "422901",
+              "422955"
+            ],
+            "report_path": "~/.jmcomic-ai/logs/batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041.json",
+            "log_path": "~/.jmcomic-ai/logs/batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041.log"
+          }
+        },
+        "links": [
+          {
+            "label": "worker.py#L30-L42",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/worker.py#L30-L42"
+          },
+          {
+            "label": "downloads.py#L170-L195",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L170-L195"
+          },
+          {
+            "label": "background.py#L93-L100",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/background.py#L93-L100"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e9",
+      "from": "worker",
+      "to": "runtime",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-exec",
+      "timestamp": "2026-04-12T08:15:01.050Z",
+      "durationMs": 2840,
+      "label": "album 422866 下载完成并校验 ZIP 产物",
+      "summary": "JmSyncRuntime(2/4/16) 完成 24 张图片下载与 Feature.export_zip，tracked_downloader 累计进度",
+      "badges": [
+        {
+          "text": "24 图完成",
+          "tone": "success",
+          "icon": "check"
+        },
+        {
+          "text": "ZIP 校验通过",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Batch Item Succeeded",
+        "heading": "422866 下载与导出闭环",
+        "statusLabel": "SUCCESS",
+        "fields": [
+          {
+            "label": "独占任务日志",
+            "value": "_download_task_log() + _TaskLogFilter(task_id)，纯文件输出不污染 stdout JSON",
+            "wide": true
+          },
+          {
+            "label": "共享线程池",
+            "value": "JmSyncRuntime(album_workers=2, photo_workers=4, image_workers=16)",
+            "wide": true
+          },
+          {
+            "label": "已处理图片",
+            "value": "24 张（含 tracked_downloader.after_image 实时累加）"
+          },
+          {
+            "label": "导出产物",
+            "value": "/workspace/downloads/album_422866.zip"
+          }
+        ],
+        "io": {
+          "inputLabel": "download_one() 调用参数",
+          "outputLabel": "_serialize_download_result() 落盘条目",
+          "input": {
+            "jm_id": "422866",
+            "download_type": "album",
+            "extra": [
+              "Feature.export_zip"
+            ]
+          },
+          "output": {
+            "id": "422866",
+            "status": "success",
+            "title": "Sample Technical Volume 422866",
+            "actual_id": "422866",
+            "download_path": "/workspace/downloads/album_422866",
+            "duration": 2.84,
+            "image_paths": [
+              "/workspace/downloads/album_422866/00001.webp",
+              "/workspace/downloads/album_422866/00024.webp"
+            ],
+            "export_files": {
+              "zip": [
+                "/workspace/downloads/album_422866.zip"
+              ]
+            }
+          }
+        },
+        "links": [
+          {
+            "label": "downloads.py#L339-L391",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L339-L391"
+          },
+          {
+            "label": "core.py#L80-L95",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/core.py#L80-L95"
+          },
+          {
+            "label": "core.py#L469-L500",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/core.py#L469-L500"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e10",
+      "from": "worker",
+      "to": "runtime",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "error",
+      "segmentId": "seg-exec",
+      "timestamp": "2026-04-12T08:15:04.120Z",
+      "durationMs": 3180,
+      "label": "album 422901 图片落盘但 ZIP 产物缺失（ExportFailed）",
+      "summary": "18 张图片全部下载成功，但 manifest.export_filepath_dict[\"zip\"] 为空，主动抛出 ExportFailed",
+      "badges": [
+        {
+          "text": "ExportFailed",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "18 图已留盘",
+          "tone": "info",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Post-Download Verification",
+        "heading": "422901 导出实盘校验失败并保留失败证据",
+        "statusLabel": "EXPORT FAILED",
+        "description": "图片下载已完成，但导出归档未生成真实文件；下载器主动抛出 ExportFailed 并在取消发生前立即记录 failed 映射。",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "1",
+            "label": "图片下载完成",
+            "text": "option.download_album(\"422901\") 成功下载 18 张图片并写入磁盘目录，completed_images 累加至 42。",
+            "meta": "downloads.py:368"
+          },
+          {
+            "kind": "condition",
+            "badge": "2",
+            "label": "核验导出文件实盘存在性",
+            "text": "遍历 plan[\"export_formats\"] 核查 manifest.export_filepath_dict.get(\"zip\", [])，要求列表非空且每个路径 Path(path).is_file() 为 True。",
+            "meta": "downloads.py:369-374"
+          },
+          {
+            "kind": "branch",
+            "badge": "3",
+            "label": "抛出 ExportFailed 并留存中间产物",
+            "text": "检测到 missing=[\"zip\"]，抛出 ExportFailed(item, [\"zip\"])；外层 except 立即写入 failed[\"422901\"]，后续序列化时保留 image_paths 与 missing_exports。",
+            "meta": "downloads.py:375-376, 395-401, 438-443"
+          }
+        ],
+        "io": {
+          "inputLabel": "导出校验期望",
+          "outputLabel": "记录的失败条目结构",
+          "input": {
+            "jm_id": "422901",
+            "expected_exports": [
+              "zip"
+            ],
+            "downloaded_images": 18
+          },
+          "output": {
+            "id": "422901",
+            "status": "failed",
+            "actual_id": "422901",
+            "error": "Images downloaded but requested exports are missing: zip; see task log",
+            "download_path": "/workspace/downloads/album_422901",
+            "duration": 3.18,
+            "image_paths": [
+              "/workspace/downloads/album_422901/00001.webp",
+              "/workspace/downloads/album_422901/00018.webp"
+            ],
+            "export_files": {},
+            "missing_exports": [
+              "zip"
+            ]
+          },
+          "highlights": [
+            {
+              "path": "status",
+              "value": "failed",
+              "message": "该条目未通过导出实盘核验"
+            },
+            {
+              "path": "error",
+              "reason": true,
+              "message": "ExportFailed 生成的诊断消息"
+            },
+            {
+              "path": "missing_exports.0",
+              "value": "zip",
+              "message": "缺失的目标导出格式，供后续重试修复"
+            }
+          ]
+        },
+        "callout": {
+          "title": "为何必须在异常抛出前即刻落账 failed[jm_id]",
+          "status": "Data Integrity",
+          "tone": "error",
+          "body": "根据 downloads.py:396-399 注释，当批次随后遭遇协作取消时，上游 DownloadCancelledException 会保留已完成结果但省略 BatchResult.failed；提前在单条异常分支落账可确保 422901 的 ExportFailed 证据不被取消事件抹去。"
+        },
+        "links": [
+          {
+            "label": "downloads.py#L38-L42",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L38-L42"
+          },
+          {
+            "label": "downloads.py#L369-L401",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L369-L401"
+          },
+          {
+            "label": "downloads.py#L438-L443",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L438-L443"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e11",
+      "from": "agent",
+      "to": "store",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "warning",
+      "segmentId": "seg-exec",
+      "timestamp": "2026-04-12T08:15:07.600Z",
+      "durationMs": 12,
+      "label": "jmai task status 零初始化探查并下发 task cancel",
+      "summary": "TaskStore.read() 验证 OS 锁活跃且不加载 option.yml；发现 422901 失败后原子写入 .cancel.json",
+      "badges": [
+        {
+          "text": "零配置直读",
+          "tone": "info",
+          "icon": "info"
+        },
+        {
+          "text": "写入 .cancel.json",
+          "tone": "warning",
+          "icon": "alert"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "AI Agent",
+        "body": "通过 jmai task status 观测到 422901 触发 ExportFailed，下发 jmai task cancel 请求协作中止当前批次，准备检查后定向续下。"
+      },
+      "detail": {
+        "kicker": "Cross-Process Control",
+        "heading": "无服务直读进度与协作取消请求",
+        "statusLabel": "CANCEL REQUESTED",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "1",
+            "label": "跨进程只读状态与锁探活",
+            "text": "jmai task status 刻意不初始化 JmcomicService 也不读取 option.yml；TaskStore.read() 尝试获取非阻塞 .lock 遇 EACCES/EAGAIN，确认 Worker 仍存活，返回实时进度（422866=success, 422901=failed, 422955=running）。",
+            "meta": "cli.py:423-442, task_store.py:152-161"
+          },
+          {
+            "kind": "action",
+            "badge": "2",
+            "label": "写入带 owner_nonce 的取消控制文件",
+            "text": "jmai task cancel 调用 TaskStore.request_cancel()，原子写入独立控制文件 .cancel.json（绝不覆盖 Worker 拥有的 .json 主报告，也绝不强杀 PID）。",
+            "meta": "cli.py:445-459, task_store.py:189-204"
+          }
+        ],
+        "io": {
+          "inputLabel": ".cancel.json 控制信号",
+          "outputLabel": "task cancel 返回状态",
+          "input": {
+            "task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "owner_nonce": "a19e4b7c0d2f48319e6a5c2b8f10d4e7",
+            "requested_at": "2026-04-12T08:15:07.606Z"
+          },
+          "output": {
+            "task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "status": "cancel_requested",
+            "completed_images": 42,
+            "progress": {
+              "422866": {
+                "status": "success",
+                "completed_images": 24
+              },
+              "422901": {
+                "status": "failed",
+                "completed_images": 18
+              },
+              "422955": {
+                "status": "running",
+                "completed_images": 0
+              }
+            }
+          }
+        },
+        "links": [
+          {
+            "label": "cli.py#L423-L459",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/cli.py#L423-L459"
+          },
+          {
+            "label": "task_store.py#L144-L204",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L144-L204"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e12",
+      "from": "worker",
+      "to": "runtime",
+      "kind": "termination",
+      "style": "emphasis",
+      "display": "card",
+      "status": "warning",
+      "segmentId": "seg-exec",
+      "timestamp": "2026-04-12T08:15:07.820Z",
+      "durationMs": 410,
+      "label": "_poll_control() 命中取消信号并协作中止 422955",
+      "summary": "250ms 轮询检出 .cancel.json，调用 DownloadControl.cancel() 排空在途请求后触发 DownloadCancelledException",
+      "badges": [
+        {
+          "text": "250ms 轮询命中",
+          "tone": "warning",
+          "icon": "clock"
+        },
+        {
+          "text": "协作中止",
+          "tone": "warning",
+          "icon": "alert"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Download Worker",
+        "body": "_poll_control() 命中匹配 owner_nonce 的取消信号，安全排空在途 422955 并终止当前批次，已落盘文件全部保留。"
+      },
+      "detail": {
+        "kicker": "Cooperative Cancellation",
+        "heading": "协作式取消收尾与线程排空",
+        "statusLabel": "CANCELLED",
+        "termination": {
+          "title": "批次协作中止（DownloadCancelledException）",
+          "reason": "Worker 250ms 心跳轮询检出 owner_nonce 匹配的 .cancel.json，触发 DownloadControl.cancel()；上游 download_batch 排空在途 HTTP 请求后抛出 DownloadCancelledException，422955 记为 unfinished（非 item 失败）。",
+          "rawCode": "DownloadCancelledException"
+        },
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "1",
+            "label": "250ms 控制轮询检出取消请求",
+            "text": "DownloadTasks._run() 在 await asyncio.wait([worker], timeout=0.25) 循环中调用 _poll_control()，核验 .cancel.json 的 owner_nonce 一致。",
+            "meta": "downloads.py:249-256, 276-283"
+          },
+          {
+            "kind": "action",
+            "badge": "2",
+            "label": "向共享 DownloadControl 广播取消",
+            "text": "调用 controls[task_id].cancel(\"Cancelled by external request\") 并将状态更新为 cancelling，同时持续等待阻塞工作线程自然退出（Python 线程不可强杀）。",
+            "meta": "downloads.py:251-255, 296-298"
+          },
+          {
+            "kind": "switch",
+            "badge": "3",
+            "label": "区分协作取消与单项失败",
+            "text": "422955 抛出 DownloadCancelledException 直接上抛不记入 failed_ids；外层捕获后置 cancelled=True，保留 422866 成功项与 422901 的 ExportFailed 失败记录。",
+            "meta": "downloads.py:392-394, 414-415"
+          }
+        ],
+        "links": [
+          {
+            "label": "downloads.py#L249-L284",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L249-L284"
+          },
+          {
+            "label": "downloads.py#L392-L415",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L392-L415"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e13",
+      "from": "worker",
+      "to": "store",
+      "kind": "call",
+      "style": "dashed",
+      "display": "card",
+      "status": "warning",
+      "segmentId": "seg-exec",
+      "timestamp": "2026-04-12T08:15:08.260Z",
+      "durationMs": 26,
+      "label": "发布 cancelled 终态报告并释放 OS TaskLease",
+      "summary": "先原子落盘完整保序 items 与 unfinished_ids=[\"422901\",\"422955\"]，再于 finally 关闭文件锁",
+      "badges": [
+        {
+          "text": "unfinished=2",
+          "tone": "warning",
+          "icon": "info"
+        },
+        {
+          "text": "租约已释放",
+          "tone": "neutral",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Terminal Settlement",
+        "heading": "终态报告原子发布与锁释放顺序保障",
+        "statusLabel": "TERMINAL: CANCELLED",
+        "io": {
+          "inputLabel": "汇总分类统计",
+          "outputLabel": "最终落盘任务报告（batch-8f4c...json）",
+          "input": {
+            "succeeded": [
+              "422866"
+            ],
+            "failed": [
+              "422901"
+            ],
+            "cancelled": true
+          },
+          "output": {
+            "task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "status": "cancelled",
+            "completed_images": 42,
+            "failed_ids": [
+              "422901"
+            ],
+            "unfinished_ids": [
+              "422901",
+              "422955"
+            ],
+            "items": [
+              {
+                "id": "422866",
+                "status": "success",
+                "actual_id": "422866",
+                "export_files": {
+                  "zip": [
+                    "/workspace/downloads/album_422866.zip"
+                  ]
+                }
+              },
+              {
+                "id": "422901",
+                "status": "failed",
+                "actual_id": "422901",
+                "missing_exports": [
+                  "zip"
+                ],
+                "error": "Images downloaded but requested exports are missing: zip; see task log"
+              },
+              {
+                "id": "422955",
+                "status": "unfinished",
+                "error": null
+              }
+            ]
+          },
+          "highlights": [
+            {
+              "path": "status",
+              "value": "cancelled",
+              "message": "任务进入 TERMINAL 终态，允许后续 task retry"
+            },
+            {
+              "path": "items.1.status",
+              "value": "failed",
+              "message": "422901 的 ExportFailed 失败记录在取消后仍完整保留"
+            },
+            {
+              "path": "items.1.error",
+              "reason": true,
+              "message": "422901 导出校验失败原因"
+            }
+          ]
+        },
+        "raw": {
+          "label": "锁释放时序约束（downloads.py:300-313）",
+          "content": "1. worker 线程完全退出 -> 2. 写入 status/finished_at/heartbeat_at -> 3. atomic_json 落盘终态报告 -> 4. finally: leases.pop(task_id).close() 释放 OS 文件锁，保证任意观察者看到锁释放时终态已可读。"
+        },
+        "links": [
+          {
+            "label": "downloads.py#L292-L314",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L292-L314"
+          },
+          {
+            "label": "downloads.py#L419-L455",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L419-L455"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e14",
+      "from": "agent",
+      "to": "launcher",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-retry",
+      "timestamp": "2026-04-12T08:15:10.000Z",
+      "durationMs": 185,
+      "label": "jmai task retry 仅抽取未完成项创建新任务",
+      "summary": "retry_parameters() 跳过已完成 422866，沿用原并发与导出参数启动 batch-3c7d...",
+      "badges": [
+        {
+          "text": "跳过 422866",
+          "tone": "success",
+          "icon": "retry"
+        },
+        {
+          "text": "原报告保留",
+          "tone": "info",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "AI Agent",
+        "body": "执行 jmai task retry batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041 --json，仅对 unfinished_ids（422901、422955）发起新后台续下任务。"
+      },
+      "detail": {
+        "kicker": "Selective Retry",
+        "heading": "基于原终态报告构造增量续下任务",
+        "statusLabel": "RETRY LAUNCHED",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "1",
+            "label": "终态与未完成项准入校验",
+            "text": "retry_parameters() 核验原任务 status=\"cancelled\" 属于 TERMINAL 且 unfinished_ids 非空。",
+            "meta": "task_store.py:248-250"
+          },
+          {
+            "kind": "action",
+            "badge": "2",
+            "label": "继承原执行契约并排除成功项",
+            "text": "仅提取 unfinished_ids=[\"422901\", \"422955\"]，保留原 kind=album、workers=(2,4,16)、export_formats=[\"zip\"]、option_path 与 execution_cwd，同时实时加载最新 option 文件内容。",
+            "meta": "task_store.py:251-267, background.py:147-159"
+          },
+          {
+            "kind": "action",
+            "badge": "3",
+            "label": "分配新任务并完成就绪握手",
+            "text": "launch_retry() 复用 launch_background() 创建独立新任务 batch-3c7d9e10a5b248f6b1e4c8d07a9f2153，完整保留原任务报告用于审计对比。",
+            "meta": "background.py:154-159"
+          }
+        ],
+        "io": {
+          "inputLabel": "task retry 入参",
+          "outputLabel": "新续下任务就绪响应",
+          "input": {
+            "retry_task_id": "batch-8f4c1a2b9d0e4f7a8c3b5e1d6a2f9041",
+            "foreground": false
+          },
+          "output": {
+            "task_id": "batch-3c7d9e10a5b248f6b1e4c8d07a9f2153",
+            "status": "queued",
+            "ready": true,
+            "plan": {
+              "ids": [
+                "422901",
+                "422955"
+              ],
+              "kind": "album",
+              "album_workers": 2,
+              "photo_workers": 4,
+              "image_workers": 16,
+              "export_formats": [
+                "zip"
+              ]
+            },
+            "unfinished_ids": [
+              "422901",
+              "422955"
+            ]
+          }
+        },
+        "links": [
+          {
+            "label": "cli.py#L462-L474",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/cli.py#L462-L474"
+          },
+          {
+            "label": "background.py#L147-L159",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/background.py#L147-L159"
+          },
+          {
+            "label": "task_store.py#L248-L267",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/task_store.py#L248-L267"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e15",
+      "from": "worker",
+      "to": "runtime",
+      "kind": "call",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "segmentId": "seg-retry",
+      "timestamp": "2026-04-12T08:15:10.350Z",
+      "durationMs": 3920,
+      "label": "缓存复用补齐 422901 ZIP 并完成 422955 下载",
+      "summary": "422901 命中 18 张本地源图缓存快速生成 ZIP，422955 完成 20 张图片下载与 ZIP 导出",
+      "badges": [
+        {
+          "text": "18 图缓存命中",
+          "tone": "success",
+          "icon": "retry"
+        },
+        {
+          "text": "2 / 2 成功",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Cache-Backed Recovery",
+        "heading": "续下批次完成全部未完成项与导出核验",
+        "statusLabel": "SUCCESS",
+        "fields": [
+          {
+            "label": "422901 恢复方式",
+            "value": "复用已落盘 18 张源图缓存，重新触发 Feature.export_zip 生成归档"
+          },
+          {
+            "label": "422955 执行结果",
+            "value": "完整下载 20 张图片并通过 ZIP 产物实盘存在性校验"
+          },
+          {
+            "label": "本批次处理图片",
+            "value": "38 张（completed_images 含上游缓存命中计数）"
+          }
+        ],
+        "io": {
+          "inputLabel": "续下批次计划",
+          "outputLabel": "续下批次终态报告（batch-3c7d...json）",
+          "input": {
+            "ids": [
+              "422901",
+              "422955"
+            ],
+            "export_formats": [
+              "zip"
+            ]
+          },
+          "output": {
+            "task_id": "batch-3c7d9e10a5b248f6b1e4c8d07a9f2153",
+            "status": "success",
+            "completed_images": 38,
+            "failed_ids": [],
+            "unfinished_ids": [],
+            "items": [
+              {
+                "id": "422901",
+                "status": "success",
+                "title": "Sample Technical Volume 422901",
+                "actual_id": "422901",
+                "download_path": "/workspace/downloads/album_422901",
+                "duration": 0.94,
+                "export_files": {
+                  "zip": [
+                    "/workspace/downloads/album_422901.zip"
+                  ]
+                }
+              },
+              {
+                "id": "422955",
+                "status": "success",
+                "title": "Sample Technical Volume 422955",
+                "actual_id": "422955",
+                "download_path": "/workspace/downloads/album_422955",
+                "duration": 2.98,
+                "export_files": {
+                  "zip": [
+                    "/workspace/downloads/album_422955.zip"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "callout": {
+          "title": "关于 completed_images 与缓存命中语义",
+          "status": "Contract Note",
+          "tone": "success",
+          "body": "依据 core.py:942 与 download_workflows.md 契约，completed_images 统计包含上游本地图片缓存命中，因此 422901 在不足 1 秒内完成 18 图复用并补齐 ZIP 归档。"
+        },
+        "links": [
+          {
+            "label": "downloads.py#L364-L391",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/downloads.py#L364-L391"
+          },
+          {
+            "label": "core.py#L937-L947",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/core.py#L937-L947"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e16",
+      "from": "store",
+      "to": "agent",
+      "kind": "message",
+      "display": "inline",
+      "status": "ok",
+      "segmentId": "seg-retry",
+      "timestamp": "2026-04-12T08:15:14.420Z",
+      "durationMs": 14,
+      "label": "jmai task status 读取最终成功报告完成交付",
+      "summary": "两段批次累计交付 3 本目标（62 张图片 + 3 份 ZIP），所有真实产物路径来自报告而非目录猜测",
+      "badges": [
+        {
+          "text": "unfinished_ids=[]",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "TaskStore → Agent",
+        "body": "续下任务 batch-3c7d9e10a5b248f6b1e4c8d07a9f2153 终态为 success（unfinished_ids=[]），累计交付 422866 / 422901 / 422955 三份 ZIP 归档。"
+      },
+      "detail": {
+        "kicker": "Final Handoff",
+        "heading": "全链路交付清单与双报告留痕",
+        "statusLabel": "DELIVERED",
+        "markdown": "### 交付核对（来自报告真实路径）\n1. `422866`：首次批次完成 -> `/workspace/downloads/album_422866.zip`（24 图）\n2. `422901`：续下批次缓存复用补齐 -> `/workspace/downloads/album_422901.zip`（18 图）\n3. `422955`：续下批次下载导出 -> `/workspace/downloads/album_422955.zip`（20 图）\n\n两份任务报告（`batch-8f4c...json` 与 `batch-3c7d...json`）及对应专属日志均保留在 `~/.jmcomic-ai/logs`，支持跨进程、跨重启追溯。",
+        "fields": [
+          {
+            "label": "总交付数量",
+            "value": "3 / 3 本（共 62 张图片 + 3 份 ZIP）"
+          },
+          {
+            "label": "重试节省成本",
+            "value": "跳过 422866 整本（24 图）+ 复用 422901 本地缓存（18 图）"
+          }
+        ],
+        "links": [
+          {
+            "label": "download_cli.py#L53-L77",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/download_cli.py#L53-L77"
+          },
+          {
+            "label": "download_workflows.md#L88-L106",
+            "href": "https://github.com/hect0x7/jmcomic-ai/blob/bbbc918/src/jmcomic_ai/skills/jmcomic/references/download_workflows.md#L88-L106"
+          }
+        ]
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss-plan-img2pdf",
+      "kind": "error",
+      "source": "DownloadTasks.plan",
+      "actor": "worker",
+      "eventId": "e2",
+      "timestamp": "2026-04-12T08:15:00.045Z",
+      "durationMs": 42,
+      "message": "PDF export requires img2pdf; install it with: pip install img2pdf",
+      "detail": "计划阶段探针 importlib.util.find_spec(\"img2pdf\") 返回 None，拦截无效导出配置；随后降级为 --export zip 恢复。"
+    },
+    {
+      "id": "iss-export-zip-missing",
+      "kind": "error",
+      "source": "DownloadTasks._blocking",
+      "actor": "worker",
+      "eventId": "e10",
+      "timestamp": "2026-04-12T08:15:04.120Z",
+      "durationMs": 3180,
+      "message": "Images downloaded but requested exports are missing: zip; see task log",
+      "detail": "album 422901 的 18 张源图已落盘，但 ZIP 导出产物实盘核验缺失，触发 ExportFailed 并保留 missing_exports 供续下修复。"
+    },
+    {
+      "id": "iss-coop-cancel",
+      "kind": "termination",
+      "source": "DownloadTasks._poll_control",
+      "actor": "worker",
+      "eventId": "e12",
+      "timestamp": "2026-04-12T08:15:07.820Z",
+      "durationMs": 410,
+      "message": "Cooperative cancellation triggered via .cancel.json (DownloadCancelledException)",
+      "detail": "250ms 控制轮询命中匹配 owner_nonce 的取消请求，协作排空在途 422955 后落盘 cancelled 终态报告并释放 OS 文件锁。"
+    },
+    {
+      "id": "iss-dup-input-id",
+      "kind": "inefficiency",
+      "source": "normalize_ids",
+      "actor": "agent",
+      "eventId": "e1",
+      "timestamp": "2026-04-12T08:15:00.000Z",
+      "durationMs": 5,
+      "message": "输入列表包含 1 个重复 ID（422866），已按首次出现顺序自动去重",
+      "detail": "原始传入 4 个 ID，normalize_ids() 去重为 3 项（duplicates_removed=1），避免重复下载与并发配额浪费。"
+    }
+  ]
+}

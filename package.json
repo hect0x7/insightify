@@ -1,0 +1,78 @@
+{
+  "name": "@hect0x7/insightify",
+  "version": "0.1.0",
+  "description": "Turn system traces, API workflows, and AI agent runs into interactive, single-file HTML sequence diagrams — CLI, SDK & AI Agent Skill.",
+  "license": "MIT",
+  "author": "hect0x7",
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "insightify": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema": "./schemas/sequence.schema.json",
+    "./validate": {
+      "types": "./dist/schema/validate.d.ts",
+      "import": "./dist/schema/validate.js"
+    },
+    "./normalize": {
+      "types": "./dist/normalize/normalize.d.ts",
+      "import": "./dist/normalize/normalize.js"
+    },
+    "./i18n": {
+      "types": "./dist/i18n/messages.d.ts",
+      "import": "./dist/i18n/messages.js"
+    }
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "examples",
+    "SKILL.md",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "test": "node --test",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
+  },
+  "keywords": [
+    "sequence-diagram",
+    "interactive-html",
+    "observability",
+    "trace-visualization",
+    "json-schema",
+    "agent-skill",
+    "cli",
+    "zero-dependency"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hect0x7/insightify.git"
+  },
+  "homepage": "https://github.com/hect0x7/insightify#readme",
+  "bugs": {
+    "url": "https://github.com/hect0x7/insightify/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

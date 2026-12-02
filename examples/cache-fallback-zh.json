@@ -1,0 +1,165 @@
+{
+  "$schema": "../schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "缓存穿透回源与慢查询排查",
+    "subtitle": "极简中文规范示例：使用毫秒级时间戳并自动推导 KPI 指标、泳道统计与异常分组",
+    "locale": "zh",
+    "theme": "auto",
+    "generatedAt": 1796025600000,
+    "source": "边缘追踪采集器",
+    "tags": ["缓存", "回源", "慢查询", "自动指标"]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "请求编号",
+        "value": "req_zh_90421",
+        "copyable": true
+      },
+      {
+        "label": "热点键",
+        "value": "catalog:sku:88210",
+        "copyable": true
+      }
+    ],
+    "verdict": {
+      "label": "降级返回 · 主库查询超时",
+      "category": "缓存击穿回源",
+      "status": "已降级",
+      "tone": "warning",
+      "code": "CACHE_MISS_DB_TIMEOUT",
+      "summary": "热点键过期后发生缓存未命中，回源查询触发主库行锁等待超时（2,140 ms）；网关捕获异常后回退至只读快照并返回 stale-while-revalidate 响应。"
+    }
+  },
+  "participants": [
+    {
+      "id": "client",
+      "label": "客户端",
+      "sublabel": "Web App",
+      "color": "#2563eb"
+    },
+    {
+      "id": "gateway",
+      "label": "API 网关",
+      "sublabel": "catalog-bff",
+      "color": "#0891b2"
+    },
+    {
+      "id": "cache",
+      "label": "Redis 缓存",
+      "sublabel": "cluster-02",
+      "color": "#d97706"
+    },
+    {
+      "id": "db",
+      "label": "主库 PostgreSQL",
+      "sublabel": "pg-primary-01",
+      "color": "#dc2626"
+    }
+  ],
+  "events": [
+    {
+      "id": "zh-01",
+      "from": "client",
+      "to": "gateway",
+      "kind": "message",
+      "display": "inline",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "请求商品详情页数据 GET /api/v1/catalog/88210（携带 If-None-Match 与客户端超时预算 3,000 ms）",
+      "timestamp": 1796025595000,
+      "durationMs": 8,
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "客户端",
+        "body": "发起 GET /api/v1/catalog/88210 商品详情查询，客户端超时预算 3,000 ms。"
+      }
+    },
+    {
+      "id": "zh-02",
+      "from": "gateway",
+      "to": "cache",
+      "kind": "call",
+      "style": "tool",
+      "status": "warning",
+      "label": "GET catalog:sku:88210",
+      "summary": "缓存未命中（TTL 已于 4 秒前过期）",
+      "timestamp": 1796025595015,
+      "durationMs": 4,
+      "badges": [
+        { "text": "Cache Miss", "tone": "warning", "icon": "alert" }
+      ]
+    },
+    {
+      "id": "zh-03",
+      "from": "gateway",
+      "to": "db",
+      "kind": "call",
+      "style": "tool",
+      "status": "error",
+      "label": "SELECT sku_detail FOR UPDATE SKIP LOCKED",
+      "summary": "statement_timeout · 等待写事务释放锁超时",
+      "timestamp": 1796025595025,
+      "durationMs": 2140,
+      "badges": [
+        { "text": "锁等待超时", "tone": "error", "icon": "clock" }
+      ],
+      "detail": {
+        "kicker": "主库回源查询",
+        "heading": "PostgreSQL 查询超时",
+        "statusLabel": "57014 超时",
+        "io": {
+          "inputLabel": "查询参数",
+          "outputLabel": "数据库错误返回",
+          "input": {
+            "skuId": "88210",
+            "statementTimeoutMs": 2000
+          },
+          "output": {
+            "success": false,
+            "error": {
+              "code": "QUERY_CANCELED",
+              "message": "canceling statement due to statement timeout (2000ms)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "zh-04",
+      "from": "gateway",
+      "to": "cache",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "GET catalog:sku:88210:stale",
+      "summary": "命中降级兜底快照（版本 v42）",
+      "timestamp": 1796025597180,
+      "durationMs": 6,
+      "badges": [
+        { "text": "兜底命中", "tone": "success", "icon": "check" }
+      ]
+    },
+    {
+      "id": "zh-05",
+      "from": "gateway",
+      "to": "client",
+      "kind": "message",
+      "style": "emphasis",
+      "status": "warning",
+      "label": "HTTP 200 OK（X-Cache: STALE）",
+      "summary": "返回只读快照并异步触发后台刷新",
+      "timestamp": 1796025597210,
+      "durationMs": 12,
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "API 网关",
+        "body": "主库回源超时后启用只读兜底快照返回 HTTP 200（X-Cache: STALE），同时异步刷新缓存。"
+      }
+    }
+  ]
+}

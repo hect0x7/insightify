@@ -1,0 +1,1380 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hect0x7/insightify/main/schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "JMComic-Crawler-Python 漫画下载全链路：多域名熔断重试、AES 解密与图像反混淆",
+    "subtitle": "基于真实源码还原 download_album('422866') 从动态域名发现、失败率选域、/chapter 空图片校验下沉重试、图床故障隔离、MD5 切片反混淆到 ZipPlugin 归档与部分失败上抛的完整执行轨迹",
+    "locale": "zh",
+    "theme": "auto",
+    "generatedAt": "2026-04-10T08:15:18.420Z",
+    "source": "hect0x7/JMComic-Crawler-Python · commit 81f2a77 (dev)",
+    "tags": [
+      "JMComic-Crawler-Python",
+      "Domain Failover",
+      "AES-ECB",
+      "Image Descramble",
+      "Plugin Lifecycle",
+      "Partial Failure"
+    ]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "目标实体",
+        "value": "album_422866 (2 章节 / 48 页)",
+        "copyable": true
+      },
+      {
+        "label": "代码基线",
+        "value": "81f2a77 (dev)",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python/commit/81f2a77757e73186ed9f95f2659c616cf00eea55",
+        "copyable": true,
+        "relatedHref": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L1332-L1368",
+        "relatedLabel": "查看 validate_api_resp_for_retry 统一校验骨架"
+      },
+      {
+        "label": "客户端协议",
+        "value": "JmApiClient (APP v2.1.14)",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_config.py#L138-L148",
+        "copyable": true
+      },
+      {
+        "label": "并发调度器",
+        "value": "JmDownloader · JmTempRuntime",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_downloader.py#L520-L648",
+        "copyable": false
+      }
+    ],
+    "links": [
+      {
+        "label": "GitHub 仓库",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python",
+        "icon": "repo"
+      },
+      {
+        "label": "重试与选域源码",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L72-L173",
+        "icon": "trace"
+      },
+      {
+        "label": "下载器生命周期",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_downloader.py#L223-L347",
+        "icon": "docs"
+      },
+      {
+        "label": "反混淆与加密工具",
+        "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_toolkit.py#L1151-L1326",
+        "icon": "external"
+      }
+    ],
+    "verdict": {
+      "label": "执行结论",
+      "category": "47/48 页反混淆落盘并归档 · 1 页重试耗尽触发部分失败上抛",
+      "status": "PartialDownloadFailedException",
+      "tone": "warning",
+      "code": "PARTIAL_DOWNLOAD_FAILED",
+      "summary": "下载链路成功抵御 3 类瞬时故障：主站节点 api-node-1 的 HTTP 524 超时切换至 api-node-2，随后 api-node-2 返回 /chapter 空 images 静默脏响应被 validate_api_resp_for_retry() 拦截并平滑切至 api-node-3；图床节点 cdn-msp-1 的 HTTP 502 空响应经由独立的 _image_domain_fail_count 隔离切换至 cdn-msp-2，未污染主站选域。最终 47 张图片完成 MD5 切片反混淆并由 ZipPlugin 打包登记至 DownloadManifest；仅第 24 页在所有图床耗尽 5 次重试后由 @catch_exception 容错挂起，并在流程尾部由 raise_if_has_exception() 上抛 PartialDownloadFailedException 供调用方精准补下。"
+    }
+  },
+  "metrics": [
+    {
+      "label": "端到端耗时",
+      "value": 6.42,
+      "unit": "s",
+      "tooltip": "从 _execute_sync_download 创建 jm_task_context 到 raise_if_has_exception 结束的总耗时",
+      "tone": "info"
+    },
+    {
+      "label": "自动切域自愈",
+      "value": "3 / 4",
+      "unit": "次",
+      "tooltip": "4 次异常请求中，HTTP 524、空 images 响应、图床 HTTP 502 均在首次重试切换至最低失败数节点后自愈；1 页重试耗尽",
+      "tone": "warning"
+    },
+    {
+      "label": "反混淆落盘",
+      "value": "47 / 48",
+      "unit": "页",
+      "tooltip": "3 页命中本地缓存跳过，44 页经 JmImageTool.decode_and_save 完成切片重排，1 页写入 download_failed_image",
+      "tone": "success"
+    },
+    {
+      "label": "异常终止点",
+      "value": 1,
+      "unit": "项",
+      "tooltip": "00024.webp 耗尽 retry_times=5 触发 RequestRetryAllFailException，汇总为 PartialDownloadFailedException",
+      "tone": "error"
+    },
+    {
+      "label": "插件导出物",
+      "value": 1,
+      "unit": "ZIP",
+      "tooltip": "after_album 阶段由 ZipPlugin 生成 album_422866.zip 并注册至 DownloadManifest.export_filepath_dict",
+      "tone": "info"
+    }
+  ],
+  "participants": [
+    {
+      "id": "caller",
+      "label": "调用方 / API 入口",
+      "sublabel": "api.download_album",
+      "color": "#6366f1",
+      "status": "捕获 PartialDownloadFailedException",
+      "description": "对应 src/jmcomic/api.py 的 download_album 与 _execute_sync_download，负责建立 jm_task_context、取消控制与异常检查。"
+    },
+    {
+      "id": "downloader",
+      "label": "JmDownloader",
+      "sublabel": "BaseDownloader · 调度与清单",
+      "color": "#0ea5e9",
+      "status": "47 成功 / 1 失败待补下",
+      "description": "对应 src/jmcomic/jm_downloader.py，负责 album/photo/image 三级并发调度、@catch_exception 局部容错与 DownloadManifest 汇总。"
+    },
+    {
+      "id": "api_client",
+      "label": "JmApiClient",
+      "sublabel": "AbstractJmClient · 选域/加解密/校验",
+      "color": "#8b5cf6",
+      "status": "主站/图床双计数隔离",
+      "description": "对应 src/jmcomic/jm_client_impl.py，维护 _domain_fail_count 与 _image_domain_fail_count，执行签名鉴权、AES-ECB 解密与统一重试校验。"
+    },
+    {
+      "id": "upstream_api",
+      "label": "移动端 API 集群",
+      "sublabel": "api-node-1 / 2 / 3",
+      "color": "#f59e0b",
+      "status": "node-1/2 降权 (fail=1) · node-3 正常",
+      "description": "模拟禁漫移动端域名发现服务及多节点 API 网关，展示节点超时与空图片脏响应下的自动故障转移。"
+    },
+    {
+      "id": "media_cdn",
+      "label": "图床 CDN & 图像引擎",
+      "sublabel": "cdn-msp-* · JmImageTool",
+      "color": "#10b981",
+      "status": "cdn-1 降权 · Pillow 切片重排",
+      "description": "对应 JmImageClient、JmImageResp.transfer_to 与 JmImageTool.decode_and_save，负责图床独立选域、MD5 切片数计算与像素反混淆落盘。"
+    },
+    {
+      "id": "plugin_bus",
+      "label": "插件总线 / ZipPlugin",
+      "sublabel": "JmOption.call_all_plugin",
+      "color": "#ec4899",
+      "status": "after_album 归档成功",
+      "description": "对应 src/jmcomic/jm_option.py 与 src/jmcomic/jm_plugin.py，在生命周期钩子中按 safe 策略隔离调用扩展插件。"
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg_bootstrap",
+      "label": "阶段 1 · 任务上下文初始化、动态域名发现与版本对齐",
+      "owner": "api_client",
+      "fromEventId": "e01",
+      "toEventId": "e03",
+      "tone": "info",
+      "links": [
+        {
+          "label": "api.py#L50-L85",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/api.py#L50-L85",
+          "title": "查看 _execute_sync_download 同步下载执行骨架"
+        },
+        {
+          "label": "jm_client_impl.py#L1384-L1430",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L1384-L1430",
+          "title": "查看 JmApiClient.after_init 与域名服务器拉取逻辑"
+        }
+      ]
+    },
+    {
+      "id": "seg_album_meta",
+      "label": "阶段 2 · 相册元数据拉取、HTTP 524 切域重试与 AES-ECB 解密",
+      "owner": "api_client",
+      "fromEventId": "e04",
+      "toEventId": "e07",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "jm_client_impl.py#L72-L173",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L72-L173",
+          "title": "查看 _pick_domain、_record_domain_failure 与 request_with_retry"
+        },
+        {
+          "label": "jm_client_interface.py#L101-L162",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_interface.py#L101-L162",
+          "title": "查看 JmApiResp 四阶段解密数据流"
+        }
+      ]
+    },
+    {
+      "id": "seg_chapter_failover",
+      "label": "阶段 3 · 章节空图片列表统一拦截（81f2a77）与 Scramble 鉴权缓存",
+      "owner": "api_client",
+      "fromEventId": "e08",
+      "toEventId": "e11",
+      "tone": "error",
+      "links": [
+        {
+          "label": "jm_client_impl.py#L1332-L1368",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L1332-L1368",
+          "title": "查看同步/异步共用的 validate_api_resp_for_retry 响应校验"
+        },
+        {
+          "label": "jm_client_impl.py#L894-L987",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L894-L987",
+          "title": "查看 get_scramble_id 缓存与 fetch_photo_additional_field"
+        }
+      ]
+    },
+    {
+      "id": "seg_image_descramble",
+      "label": "阶段 4 · 图床独立故障计数、MD5 切片反混淆与单页重试耗尽容错",
+      "owner": "media_cdn",
+      "fromEventId": "e12",
+      "toEventId": "e15",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "jm_toolkit.py#L1151-L1250",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_toolkit.py#L1151-L1250",
+          "title": "查看 JmImageTool.get_num 与 decode_and_save 反混淆算法"
+        },
+        {
+          "label": "jm_downloader.py#L591-L648",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_downloader.py#L591-L648",
+          "title": "查看 download_by_image_detail 缓存短路与并发调度"
+        }
+      ]
+    },
+    {
+      "id": "seg_postprocess_verdict",
+      "label": "阶段 5 · after_album 插件归档、Manifest 收尾与部分失败异常上抛",
+      "owner": "plugin_bus",
+      "fromEventId": "e16",
+      "toEventId": "e18",
+      "tone": "error",
+      "links": [
+        {
+          "label": "jm_plugin.py#L611-L685",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_plugin.py#L611-L685",
+          "title": "查看 ZipPlugin.invoke 归档与 record_export_filepath"
+        },
+        {
+          "label": "jm_downloader.py#L410-L425",
+          "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_downloader.py#L410-L425",
+          "title": "查看 BaseDownloader.raise_if_has_exception"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e01",
+      "from": "caller",
+      "to": "downloader",
+      "kind": "message",
+      "label": "download_album(\"422866\", option, check_exception=True)",
+      "summary": "进入 jm_task_context(download_type='album', jm_id='422866') 并构造 JmDownloader",
+      "timestamp": "2026-04-10T08:15:12.000Z",
+      "durationMs": 14,
+      "segmentId": "seg_bootstrap",
+      "style": "emphasis",
+      "display": "inline",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "check_exception=True",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "调用方",
+        "body": "发起 download_album('422866', option, check_exception=True)，开启图片解码、断点缓存与 after_album ZipPlugin 归档。"
+      },
+      "detail": {
+        "kicker": "API Entrypoint · src/jmcomic/api.py",
+        "heading": "同步单本下载入口与任务上下文绑定",
+        "statusLabel": "Context Bound",
+        "description": "当传入单个字符串或整型 ID 时，download_album 走 _execute_sync_download 路径，通过 jm_task_context 隔离配置、取消控制器与计时状态。",
+        "fields": [
+          { "label": "入口函数", "value": "jmcomic.api.download_album" },
+          { "label": "执行骨架", "value": "_execute_sync_download (api.py:50)" },
+          { "label": "目标 ID", "value": "422866" },
+          { "label": "客户端实现", "value": "api (JmApiClient)" },
+          { "label": "重试上限", "value": "retry_times = 5（最多 6 次尝试）" },
+          { "label": "并发配置", "value": "batch_count = 30 / photo, image 级按需开启 JmTempRuntime", "wide": true }
+        ],
+        "links": [
+          {
+            "label": "查看 api.py#L234-L282",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/api.py#L234-L282"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e02",
+      "from": "downloader",
+      "to": "api_client",
+      "kind": "call",
+      "label": "option.build_jm_client() → after_init()",
+      "summary": "初始化客户端缓存字典、双域失败计数器与线程锁，触发移动端自检钩子",
+      "timestamp": "2026-04-10T08:15:12.018Z",
+      "durationMs": 22,
+      "segmentId": "seg_bootstrap",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "detail": {
+        "kicker": "Client Bootstrap · src/jmcomic/jm_client_impl.py",
+        "heading": "AbstractJmClient.__init__ 与双失败计数状态初始化",
+        "statusLabel": "Initialized",
+        "fields": [
+          { "label": "主站失败计数", "value": "self._domain_fail_count = {}" },
+          { "label": "图床失败计数", "value": "self._image_domain_fail_count = {}" },
+          { "label": "并发保护锁", "value": "self._domain_fail_lock = threading.Lock()" },
+          { "label": "上下文时间戳", "value": "_CURRENT_API_TS = ContextVar('_CURRENT_API_TS')", "wide": true }
+        ],
+        "markdown": "### 初始化顺序（`AbstractJmClient.__init__`）\n- 挂载 `postman`（如 `CurlCffiPostman` / `RequestsPostman`）与 `retry_times`。\n- 分别为**主站 API 域名**与**图床 CDN 域名**分配独立失败计数字典，防止图床抖动误伤 API 主站路由。\n- 调用 `enable_cache()` 包装 `func_to_cache` 目标方法。\n- 触发子类重写的 `JmApiClient.after_init()`，完成动态域名更新与 Cookie 预热。",
+        "links": [
+          {
+            "label": "查看 AbstractJmClient.__init__",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L17-L47"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e03",
+      "from": "api_client",
+      "to": "upstream_api",
+      "kind": "call",
+      "label": "req_api_domain_server() + GET /setting",
+      "summary": "AES-ECB 解密动态 API 域名列表，自动注册 img_host 并校验 APP_VERSION=2.1.14",
+      "timestamp": "2026-04-10T08:15:12.045Z",
+      "durationMs": 318,
+      "segmentId": "seg_bootstrap",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "3 API 节点",
+          "tone": "success",
+          "icon": "check"
+        },
+        {
+          "text": "v2.1.14",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "detail": {
+        "kicker": "Domain Discovery & Handshake · jm_client_impl.py",
+        "heading": "动态域名发现与 /setting 握手对齐",
+        "statusLabel": "200 OK",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "STEP 1",
+            "label": "双检锁拉取域名列表",
+            "text": "fetch_latest_api_domain_for_module() 在 client_update_domain_lock 保护下轮询 API_URL_DOMAIN_SERVER_LIST，剔除响应开头非 ASCII 字节后使用 API_DOMAIN_SERVER_SECRET 执行 AES-ECB 解密。",
+            "items": [
+              { "label": "发现端点", "value": "https://api-discovery.jm-edge.example/get_domain" },
+              { "label": "解析结果", "value": "[\"api-node-1.jm-edge.example\", \"api-node-2.jm-edge.example\", \"api-node-3.jm-edge.example\"]" }
+            ]
+          },
+          {
+            "kind": "action",
+            "badge": "STEP 2",
+            "label": "确保 Cookie 并同步配置",
+            "text": "调用 /setting（ensure_have_cookies），注册服务端返回的 img_host 至图床池，并通过 compare_versions() 校验 jm3_version 与本地 APP_VERSION（2.1.14）是否一致。",
+            "meta": "FLAG_USE_VERSION_NEWER_IF_BEHIND = True"
+          }
+        ],
+        "io": {
+          "inputLabel": "握手请求",
+          "outputLabel": "解密后聚合配置",
+          "input": {
+            "domain_server": "https://api-discovery.jm-edge.example/get_domain",
+            "setting_endpoint": "/setting",
+            "client_app_version": "2.1.14"
+          },
+          "output": {
+            "Server": [
+              "api-node-1.jm-edge.example",
+              "api-node-2.jm-edge.example",
+              "api-node-3.jm-edge.example"
+            ],
+            "img_host": "https://cdn-msp-1.jm-media.example",
+            "jm3_version": "2.1.14",
+            "version_upgraded": false,
+            "cookies_ready": true
+          }
+        },
+        "links": [
+          {
+            "label": "查看 JmApiClient.setting",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L988-L1007"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e04",
+      "from": "downloader",
+      "to": "api_client",
+      "kind": "call",
+      "label": "get_album_detail(\"422866\")",
+      "summary": "生成动态签名头 token / tokenparam，经 _pick_domain() 选中当前最低失败数节点 api-node-1",
+      "timestamp": "2026-04-10T08:15:12.370Z",
+      "durationMs": 9,
+      "segmentId": "seg_album_meta",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "detail": {
+        "kicker": "Signing & Routing · jm_client_impl.py",
+        "heading": "请求签名计算与 ContextVar 时间戳绑定",
+        "statusLabel": "Dispatched",
+        "fields": [
+          { "label": "目标路径", "value": "/album?id=422866" },
+          { "label": "签名公式", "value": "token = md5(f\"{ts}{APP_TOKEN_SECRET}\")" },
+          { "label": "tokenparam", "value": "1775808912,2.1.14" },
+          { "label": "选域决策", "value": "_pick_domain() -> api-node-1.jm-edge.example (fail=0)" }
+        ],
+        "markdown": "### `req_api()` 上下文绑定关键点\n- `decide_headers_and_ts()` 生成本次请求时间戳 `ts` 及鉴权头，随后通过 `_CURRENT_API_TS.set(ts)` 写入 `ContextVar`。\n- 这样当底层 `AbstractJmClient.request_with_retry()` 回调 `validate_api_resp_for_retry()` 时，无需破坏父类签名即可取回本次请求对应的 `ts` 解密校验。",
+        "links": [
+          {
+            "label": "查看 JmApiClient.req_api",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L1266-L1314"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e05",
+      "from": "api_client",
+      "to": "upstream_api",
+      "kind": "call",
+      "label": "GET /album?id=422866 [api-node-1] → HTTP 524 超时",
+      "summary": "源站响应超时被 validate_api_resp_for_retry() 拦截，api-node-1 失败计数增至 1",
+      "timestamp": "2026-04-10T08:15:12.382Z",
+      "durationMs": 1520,
+      "segmentId": "seg_album_meta",
+      "style": "tool",
+      "display": "card",
+      "status": "error",
+      "badges": [
+        {
+          "text": "HTTP 524",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "fail_count=1",
+          "tone": "warning",
+          "icon": "retry"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "主站重试拦截",
+        "body": "api-node-1 返回 HTTP 524 源站超时，_record_domain_failure() 将其失败计数更新为 1 并立即触发切域重试。"
+      },
+      "detail": {
+        "kicker": "5xx Interception · jm_client_impl.py#L1339-L1342",
+        "heading": "主站首跳遭遇 HTTP 524，记录节点故障并触发重试",
+        "statusLabel": "524 Origin Timeout",
+        "io": {
+          "inputLabel": "请求上下文（已脱敏）",
+          "outputLabel": "异常校验结果",
+          "input": {
+            "attempt": "0 / 5",
+            "url": "https://api-node-1.jm-edge.example/album?id=422866",
+            "headers": {
+              "token": "<redacted:md5-32hex>",
+              "tokenparam": "1775808912,2.1.14"
+            }
+          },
+          "output": {
+            "ok": false,
+            "status_code": 524,
+            "domain": "api-node-1.jm-edge.example",
+            "error": {
+              "exception": "ResponseUnexpectedException",
+              "code": "JM_HTTP_524",
+              "message": "禁漫API异常响应, 524: The origin web server timed out responding to this request."
+            },
+            "domain_fail_count": {
+              "api-node-1.jm-edge.example": 1,
+              "api-node-2.jm-edge.example": 0,
+              "api-node-3.jm-edge.example": 0
+            }
+          },
+          "highlights": [
+            {
+              "path": "status_code",
+              "value": 524,
+              "message": "满足 code >= 500 条件，命中 JmModuleConfig.JM_ERROR_STATUS_CODE[524]"
+            },
+            {
+              "path": "error.message",
+              "reason": true,
+              "message": "由 validate_api_resp_for_retry() 抛出异常以触发外层重试循环"
+            }
+          ]
+        },
+        "callout": {
+          "title": "不修改原列表顺序，仅按失败次数动态避障",
+          "status": "Fail-Aware Routing",
+          "tone": "warning",
+          "body": "v2.7.12 起 AbstractJmClient 不再就地旋转 domain_list，而是通过 min(candidates, key=lambda d: snapshot.get(d, 0)) 选出失败最少节点，保证并发读写线程安全且次序稳定。"
+        },
+        "links": [
+          {
+            "label": "查看 _record_domain_failure",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L81-L86"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e06",
+      "from": "api_client",
+      "to": "upstream_api",
+      "kind": "call",
+      "label": "重试 [1/5] GET /album?id=422866 [api-node-2] → AES 解密成功",
+      "summary": "切至 api-node-2 (fail=0) 获 HTTP 200，经 Base64 + AES-ECB 解密解析出 2 个章节",
+      "timestamp": "2026-04-10T08:15:13.910Z",
+      "durationMs": 284,
+      "segmentId": "seg_album_meta",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "切域自愈",
+          "tone": "success",
+          "icon": "check"
+        },
+        {
+          "text": "2 章节",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "detail": {
+        "kicker": "Failover & Decryption · jm_toolkit.py#L1288-L1320",
+        "heading": "故障转移命中健康节点并完成 JmApiResp 四步解密",
+        "statusLabel": "200 OK · Decoded",
+        "steps": [
+          {
+            "kind": "switch",
+            "badge": "ROUTING",
+            "label": "_pick_domain 避开故障节点",
+            "text": "快照对比 api-node-1 (fail=1) 与 api-node-2 (fail=0)，自动切换至 api-node-2.jm-edge.example。",
+            "meta": "retry = 1 / 5"
+          },
+          {
+            "kind": "action",
+            "badge": "DECRYPT",
+            "label": "JmCryptoTool.decode_resp_data()",
+            "text": "对 resp.json()['data'] 依次执行 Base64 解码、AES-ECB 解密（key = md5(f'{ts}{APP_DATA_SECRET}')）、PKCS7 去尾填充与 UTF-8 JSON 反序列化。",
+            "items": [
+              { "label": "series_id 检查", "value": "series_id == '0'，无需触发章节 ID 自动重定向" },
+              { "label": "实体解析器", "value": "JmApiAdaptTool.parse_entity(res_data, JmAlbumDetail)" }
+            ]
+          }
+        ],
+        "io": {
+          "inputLabel": "重试请求",
+          "outputLabel": "解密后 JmAlbumDetail 摘要",
+          "input": {
+            "attempt": "1 / 5",
+            "url": "https://api-node-2.jm-edge.example/album?id=422866"
+          },
+          "output": {
+            "code": 200,
+            "album_id": "422866",
+            "name": "Sample Technical Monograph #422866",
+            "series_id": "0",
+            "episode_list": [
+              { "photo_id": "422866", "index": 1, "name": "Chapter 01" },
+              { "photo_id": "422867", "index": 2, "name": "Chapter 02" }
+            ]
+          }
+        },
+        "links": [
+          {
+            "label": "查看 JmApiClient.get_album_detail",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L870-L879"
+          },
+          {
+            "label": "查看 JmCryptoTool.decode_resp_data",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_toolkit.py#L1288-L1320"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e07",
+      "from": "downloader",
+      "to": "plugin_bus",
+      "kind": "lifecycle",
+      "label": "begin_manifest(album) → before_album",
+      "summary": "初始化聚合文件清单并触发 before_album 插件钩子，核查 album.skip 与取消标记",
+      "timestamp": "2026-04-10T08:15:14.205Z",
+      "durationMs": 8,
+      "segmentId": "seg_album_meta",
+      "style": "default",
+      "display": "dot",
+      "status": "ok",
+      "detail": {
+        "kicker": "Lifecycle Hook · jm_downloader.py#L223-L233",
+        "heading": "相册级清单开启与前置插件广播",
+        "statusLabel": "album.skip = False",
+        "fields": [
+          { "label": "目录规则", "value": "DirRule.decide_album_root_dir(album)" },
+          { "label": "清单对象", "value": "DownloadManifest (manifest_dict[album])" },
+          { "label": "取消检查点", "value": "JTC.raise_if_cancelled() 通过" },
+          { "label": "插件钩子", "value": "option.call_all_plugin('before_album', album=album, downloader=self)", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "e08",
+      "from": "downloader",
+      "to": "api_client",
+      "kind": "call",
+      "label": "check_photo(photo_422866) → get_photo_detail",
+      "summary": "在 LEVEL_PHOTO 线程池中补全章节图片列表与 scramble_id",
+      "timestamp": "2026-04-10T08:15:14.225Z",
+      "durationMs": 11,
+      "segmentId": "seg_chapter_failover",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "detail": {
+        "kicker": "Chapter Metadata · jm_downloader.py#L575-L580",
+        "heading": "章节前置校验与图片清单拉取",
+        "statusLabel": "Fetching Chapter",
+        "fields": [
+          { "label": "目标章节", "value": "photo_422866 (index=1)" },
+          { "label": "并发层级", "value": "JmRuntime.LEVEL_PHOTO" },
+          { "label": "调用链", "value": "download_by_photo_detail -> client.check_photo -> get_photo_detail", "wide": true }
+        ],
+        "links": [
+          {
+            "label": "查看 download_by_photo_detail",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_downloader.py#L573-L588"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e09",
+      "from": "api_client",
+      "to": "upstream_api",
+      "kind": "call",
+      "label": "GET /chapter?id=422866 [api-node-2] → HTTP 200 但 images 为空",
+      "summary": "_pick_domain() 选中当前健康节点 api-node-2，却遇静默空图片响应；validate_api_resp_for_retry() 拦截并强制切域",
+      "timestamp": "2026-04-10T08:15:14.242Z",
+      "durationMs": 265,
+      "segmentId": "seg_chapter_failover",
+      "style": "tool",
+      "display": "card",
+      "status": "error",
+      "badges": [
+        {
+          "text": "空图片列表",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "81f2a77 统一校验",
+          "tone": "warning",
+          "icon": "retry"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "响应校验拦截",
+        "body": "边缘节点 api-node-2 同步滞后，/chapter 返回 HTTP 200 且 AES 解密成功但 images 为空列表；validate_api_resp_for_retry() 主动拦截并将其 fail_count 置为 1，触发切至 api-node-3。"
+      },
+      "detail": {
+        "kicker": "Silent Empty-Images Guard · jm_client_impl.py#L1332-L1368",
+        "heading": "同步/异步共用校验骨架拦截 /chapter 空图片脏响应",
+        "statusLabel": "Incomplete Chapter · Retry",
+        "description": "commit 81f2a77 将原本分散的章节空图片重试逻辑下沉至 JmApiClient.validate_api_resp_for_retry()，使同步与异步客户端复用同一套三道防线。",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "GATE 1",
+            "label": "HTTP 状态码检查",
+            "text": "status_code == 200 (< 500)，放行至下一校验。"
+          },
+          {
+            "kind": "condition",
+            "badge": "GATE 2",
+            "label": "JSON 报文合法性检查",
+            "text": "路径非 /chapter_view_template，执行 JmcomicText.try_parse_json_object(resp.text) 成功。"
+          },
+          {
+            "kind": "branch",
+            "badge": "GATE 3",
+            "label": "/chapter 空图片列表判定（命中拦截）",
+            "text": "经 _CURRENT_API_TS 构造 JmApiResp 并解密 res_data：发现 name 非空但 images 为空列表，抛出「章节返回数据不完整，强制重试！」。",
+            "meta": "api-node-2 fail_count: 0 -> 1"
+          }
+        ],
+        "io": {
+          "inputLabel": "章节请求",
+          "outputLabel": "AES 解密与校验诊断",
+          "input": {
+            "url": "https://api-node-2.jm-edge.example/chapter?id=422866",
+            "context_ts": 1775808914,
+            "path_match": "/chapter"
+          },
+          "output": {
+            "http_status": 200,
+            "api_code": 200,
+            "decoded_data": {
+              "id": "422866",
+              "name": "Chapter 01",
+              "images": [],
+              "images_count": 0
+            },
+            "validation": {
+              "passed": false,
+              "retry_triggered": true,
+              "reason": "章节返回数据不完整，强制重试！"
+            }
+          },
+          "highlights": [
+            {
+              "path": "decoded_data.images_count",
+              "value": 0,
+              "message": "res_data.get('name') is not None 且 not res_data.get('images')，属于静默脏数据"
+            },
+            {
+              "path": "validation.reason",
+              "reason": true,
+              "message": "触发 ResponseUnexpectedException，由外层 request_with_retry 切换域名"
+            }
+          ]
+        },
+        "callout": {
+          "title": "为何此校验极其关键？",
+          "status": "Silent Failure Prevention",
+          "tone": "error",
+          "body": "若仅检查 HTTP 200 与 code==200，下载器会误认为该章节真的有 0 张图片并静默标记成功；将校验下沉至重试层后，同步与异步客户端都能在透明切域后取回完整图片清单。"
+        },
+        "links": [
+          {
+            "label": "查看 validate_api_resp_for_retry",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L1332-L1368"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e10",
+      "from": "api_client",
+      "to": "upstream_api",
+      "kind": "call",
+      "label": "重试 [1/5] GET /chapter?id=422866 [api-node-3] → 返回 24 页",
+      "summary": "避开故障节点 api-node-1/2 (fail=1)，从 api-node-3 (fail=0) 成功解析 24 张 .webp 图片列表",
+      "timestamp": "2026-04-10T08:15:14.515Z",
+      "durationMs": 238,
+      "segmentId": "seg_chapter_failover",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "24 页完整",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "Chapter Failover Recovered · jm_client_impl.py",
+        "heading": "切换 api-node-3 后通过全部响应校验",
+        "statusLabel": "200 OK · 24 Images",
+        "io": {
+          "inputLabel": "重试请求",
+          "outputLabel": "完整章节数据",
+          "input": {
+            "attempt": "1 / 5",
+            "selected_domain": "api-node-3.jm-edge.example",
+            "domain_fail_snapshot": {
+              "api-node-1.jm-edge.example": 1,
+              "api-node-2.jm-edge.example": 1,
+              "api-node-3.jm-edge.example": 0
+            }
+          },
+          "output": {
+            "id": "422866",
+            "name": "Chapter 01",
+            "images_count": 24,
+            "sample_images": [
+              "00001.webp",
+              "00005.webp",
+              "00024.webp"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "e11",
+      "from": "api_client",
+      "to": "upstream_api",
+      "kind": "call",
+      "label": "GET /chapter_view_template [api-node-3] → scramble_id=220980",
+      "summary": "命中非 JSON 白名单豁免，正则提取 scramble_id=220980 并写入 SCRAMBLE_CACHE 供同本复用",
+      "timestamp": "2026-04-10T08:15:14.760Z",
+      "durationMs": 195,
+      "segmentId": "seg_chapter_failover",
+      "style": "tool",
+      "display": "card",
+      "status": "warning",
+      "badges": [
+        {
+          "text": "非 JSON 豁免",
+          "tone": "info",
+          "icon": "info"
+        },
+        {
+          "text": "串行补全",
+          "tone": "warning",
+          "icon": "clock"
+        }
+      ],
+      "detail": {
+        "kicker": "Scramble Parameter & Cache · jm_client_impl.py#L894-L987",
+        "heading": "非 JSON 白名单豁免、正则提取与 SCRAMBLE_CACHE 双键缓存",
+        "statusLabel": "scramble_id = 220980",
+        "quote": {
+          "label": "源码注释提醒 (jm_client_impl.py:973)",
+          "text": "获取章节的额外信息：1. scramble_id  2. album —— 如果都需要获取，会排队，效率低（可通过 PhotoConcurrentFetcherProxy 并行优化）"
+        },
+        "steps": [
+          {
+            "kind": "switch",
+            "badge": "SECRET",
+            "label": "decide_headers_and_ts() 特殊密钥分支",
+            "text": "jm_client_impl.py:1292 为 API_SCRAMBLE (/chapter_view_template) 单独定义了 APP_TOKEN_SECRET_2 签名分支；请求经 _pick_domain() 继续路由至当前唯一零故障节点 api-node-3。"
+          },
+          {
+            "kind": "note",
+            "badge": "BYPASS",
+            "label": "非 JSON 校验白名单",
+            "text": "validate_api_resp_for_retry() 检测到 cls.API_SCRAMBLE in url，跳过 JSON 解析校验并保留原始 HTML/JS 响应文本。"
+          },
+          {
+            "kind": "resource",
+            "badge": "CACHE",
+            "label": "写入 JmModuleConfig.SCRAMBLE_CACHE",
+            "text": "通过 PatternTool.match_or_default 正则提取 scramble_id=220980（未匹配时回退至 SCRAMBLE_220980），同时按 photo_id 与 album_id 写入缓存；第 2 章 photo_422867 将直接命中 album_id 缓存，节省 1 次网络往返。",
+            "items": [
+              { "label": "缓存键 1", "value": "SCRAMBLE_CACHE['422866'] = '220980'" },
+              { "label": "缓存复用", "value": "同本后续章节 422867 命中 0ms 返回" }
+            ]
+          }
+        ],
+        "links": [
+          {
+            "label": "查看 fetch_scramble_id",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L940-L966"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e12",
+      "from": "downloader",
+      "to": "api_client",
+      "kind": "call",
+      "label": "execute_on_condition(LEVEL_IMAGE) · 并发拉取 24 页",
+      "summary": "第 1–3 页命中 image.cache && image.exists 本地短路跳过，剩余 21 页进入图床下载队列",
+      "timestamp": "2026-04-10T08:15:14.965Z",
+      "durationMs": 32,
+      "segmentId": "seg_image_descramble",
+      "style": "dashed",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "3 页命中缓存",
+          "tone": "success",
+          "icon": "check"
+        },
+        {
+          "text": "JmTempRuntime",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "detail": {
+        "kicker": "Image Fan-Out · jm_downloader.py#L591-L648",
+        "heading": "图片级并发调度与断点续传短路检查",
+        "statusLabel": "21 Network / 3 Cached",
+        "fields": [
+          { "label": "过滤钩子", "value": "self.do_filter(photo)（默认不过滤）" },
+          { "label": "缓存命中", "value": "00001.webp ~ 00003.webp 直接触发 after_image 并返回" },
+          { "label": "上下文传递", "value": "bind_jm_task_context(self.download_by_image_detail)" },
+          { "label": "单页容错", "value": "@catch_exception 捕获异常写入 download_failed_image，不中止并发批处理", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "e13",
+      "from": "api_client",
+      "to": "media_cdn",
+      "kind": "call",
+      "label": "GET /media/photos/422866/00005.webp [cdn-msp-1] → HTTP 502 空响应",
+      "summary": "JmImageResp.require_success() 拦截空包，仅递增图床失败计数 _image_domain_fail_count",
+      "timestamp": "2026-04-10T08:15:15.010Z",
+      "durationMs": 412,
+      "segmentId": "seg_image_descramble",
+      "style": "tool",
+      "display": "card",
+      "status": "error",
+      "badges": [
+        {
+          "text": "HTTP 502",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "图床域隔离",
+          "tone": "info",
+          "icon": "retry"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "图床故障隔离",
+        "body": "cdn-msp-1 返回 HTTP 502 空响应体，JmImageResp 触发重试并仅更新 _image_domain_fail_count，主站 API 路由状态不受影响。"
+      },
+      "detail": {
+        "kicker": "CDN Failover Isolation · jm_client_impl.py#L124-L184",
+        "heading": "图床 URL 拆解与双故障域严格隔离",
+        "statusLabel": "502 Empty Body",
+        "io": {
+          "inputLabel": "图床请求",
+          "outputLabel": "JmImageResp 校验结果",
+          "input": {
+            "img_url": "https://cdn-msp-1.jm-media.example/media/photos/422866/00005.webp",
+            "parsed_media_path": "/media/photos/422866/00005.webp",
+            "candidate_cdns": [
+              "cdn-msp-1.jm-media.example",
+              "cdn-msp-2.jm-media.example"
+            ],
+            "use_image_domains": true
+          },
+          "output": {
+            "ok": false,
+            "http_code": 502,
+            "content_length": 0,
+            "error_msg": "禁漫图片获取失败: [https://cdn-msp-1.jm-media.example/media/photos/422866/00005.webp]，http状态码=502，响应数据为空",
+            "image_domain_fail_count": {
+              "cdn-msp-1.jm-media.example": 1,
+              "cdn-msp-2.jm-media.example": 0
+            }
+          },
+          "highlights": [
+            {
+              "path": "http_code",
+              "value": 502,
+              "message": "JmImageResp.require_success() 判定非 200 响应"
+            },
+            {
+              "path": "content_length",
+              "value": 0,
+              "message": "空字节响应触发重试，防止写入 0 字节损坏图片"
+            },
+            {
+              "path": "error_msg",
+              "reason": true
+            }
+          ]
+        },
+        "links": [
+          {
+            "label": "查看 JmImageResp.error_msg",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_interface.py#L51-L60"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e14",
+      "from": "api_client",
+      "to": "media_cdn",
+      "kind": "call",
+      "label": "重试 [1/5] GET 00005.webp [cdn-msp-2] → 8 片反混淆落盘",
+      "summary": "切至 cdn-msp-2 拉取成功，JmImageTool.get_num() 计算 num=8 并自底向上拼接还原",
+      "timestamp": "2026-04-10T08:15:15.430Z",
+      "durationMs": 345,
+      "segmentId": "seg_image_descramble",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "num=8 切片",
+          "tone": "success",
+          "icon": "check"
+        },
+        {
+          "text": "Pillow RGB",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "图像引擎",
+        "body": "cdn-msp-2 返回 00005.webp (1280x1805)，经 MD5 规则算出 8 切片并完成自底向上像素重排落盘；同批次其余 43 页并发下载解密完成。"
+      },
+      "detail": {
+        "kicker": "Image Descrambling · jm_toolkit.py#L1151-L1243",
+        "heading": "MD5 动态分割数计算与像素切片逆向重排",
+        "statusLabel": "Descrambled & Saved",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "THRESHOLD",
+            "label": "判断版本分界线 (SCRAMBLE_421926)",
+            "text": "aid=422866 >= scramble_id(220980) 且 aid >= 421926，命中 2023-02-08 后的新算法分支，取模基数 x = 8（旧区间为 x = 10）。"
+          },
+          {
+            "kind": "action",
+            "badge": "MD5",
+            "label": "JmImageTool.get_num(220980, 422866, '00005')",
+            "text": "计算 md5('42286600005') 末位字符 '3'（ASCII 51），执行 (51 % 8) * 2 + 2 = 8，确定垂直分割数 num = 8。",
+            "items": [
+              { "label": "MD5 末四位", "value": "...ef63 (ord('3') = 51)" },
+              { "label": "计算切片数", "value": "num = (51 % 8) * 2 + 2 = 8" }
+            ]
+          },
+          {
+            "kind": "action",
+            "badge": "PASTE",
+            "label": "decode_and_save() 像素重排",
+            "text": "对 1280×1805 原图计算余数 over = 1805 % 8 = 5、基础步长 move = floor(1805 / 8) = 225；第 0 块底部切片附加余数高度（230px）贴至顶部，其余 7 块按 y_dst = move * i + over 自底向上依次还原并保存。",
+            "meta": "后续触发 after_image -> 写入 download_success_dict"
+          }
+        ],
+        "raw": {
+          "label": "反混淆核心几何映射（Python 源码节选逻辑）",
+          "content": "over = h % num          # 1805 % 8 = 5\nfor i in range(num):    # i = 0..7\n    move = math.floor(h / num)  # 225\n    y_src = h - (move * (i + 1)) - over\n    y_dst = move * i\n    if i == 0: move += over     # 首块含余数: 230px\n    else:      y_dst += over    # 其余下移 5px 对齐"
+        },
+        "links": [
+          {
+            "label": "查看 JmImageTool.decode_and_save",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_toolkit.py#L1151-L1203"
+          },
+          {
+            "label": "查看 JmImageTool.get_num",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_toolkit.py#L1211-L1233"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e15",
+      "from": "api_client",
+      "to": "media_cdn",
+      "kind": "call",
+      "label": "GET 00024.webp 重试耗尽 [5/5] → RequestRetryAllFailException",
+      "summary": "全图床节点连续失败触发 fallback()，@catch_exception 登记至 download_failed_image 避免阻塞整本下载",
+      "timestamp": "2026-04-10T08:15:16.210Z",
+      "durationMs": 1480,
+      "segmentId": "seg_image_descramble",
+      "style": "tool",
+      "display": "card",
+      "status": "error",
+      "badges": [
+        {
+          "text": "重试耗尽 5/5",
+          "tone": "error",
+          "icon": "alert"
+        },
+        {
+          "text": "局部容错挂起",
+          "tone": "warning",
+          "icon": "info"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "单页失败登记",
+        "body": "00024.webp 在所有候选图床上连续 6 次尝试失败，抛出 RequestRetryAllFailException；@catch_exception 将其记入 download_failed_image，允许第 2 章其余 24 页继续完成。"
+      },
+      "detail": {
+        "kicker": "Retry Exhausted · jm_client_impl.py#L260-L268",
+        "heading": "单页耗尽 retry_times 触发 fallback 并由下载器局部隔离",
+        "statusLabel": "RequestRetryAllFailException",
+        "io": {
+          "inputLabel": "重试耗尽目标",
+          "outputLabel": "fallback() 异常上下文",
+          "input": {
+            "image": "photo_422866/00024.webp",
+            "retry_times": 5,
+            "total_attempts": 6
+          },
+          "output": {
+            "ok": false,
+            "exception": "RequestRetryAllFailException",
+            "message": "请求重试全部失败: [https://cdn-msp-1.jm-media.example/media/photos/422866/00024.webp], ['cdn-msp-2.jm-media.example', 'cdn-msp-1.jm-media.example']",
+            "retry_errors": [
+              { "retry": 0, "domain": "cdn-msp-2.jm-media.example", "status_code": 404 },
+              { "retry": 1, "domain": "cdn-msp-1.jm-media.example", "status_code": 502 },
+              { "retry": 5, "domain": "cdn-msp-1.jm-media.example", "status_code": 502 }
+            ],
+            "isolated_by": "@catch_exception -> downloader.download_failed_image"
+          },
+          "highlights": [
+            {
+              "path": "exception",
+              "value": "RequestRetryAllFailException",
+              "message": "AbstractJmClient.fallback() 携带完整 retry_errors 列表抛出"
+            },
+            {
+              "path": "message",
+              "reason": true
+            },
+            {
+              "path": "retry_errors.0.status_code",
+              "value": 404,
+              "message": "源图床资源缺失导致多轮轮询均无法自愈"
+            }
+          ]
+        },
+        "links": [
+          {
+            "label": "查看 AbstractJmClient.fallback",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_client_impl.py#L260-L268"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e16",
+      "from": "downloader",
+      "to": "plugin_bus",
+      "kind": "call",
+      "label": "after_album → call_all_plugin('after_album') → ZipPlugin",
+      "summary": "打包已落盘的 47 张图片为 album_422866.zip，并注册导出路径至 DownloadManifest",
+      "timestamp": "2026-04-10T08:15:17.890Z",
+      "durationMs": 460,
+      "segmentId": "seg_postprocess_verdict",
+      "style": "tool",
+      "display": "card",
+      "status": "ok",
+      "badges": [
+        {
+          "text": "ZipPlugin",
+          "tone": "success",
+          "icon": "check"
+        },
+        {
+          "text": "safe=True",
+          "tone": "info",
+          "icon": "info"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "ZipPlugin",
+        "body": "在 after_album 阶段扫描 download_success_dict，将已成功的 47 张图片打包为 ./exports/album_422866.zip 并登记到 DownloadManifest。"
+      },
+      "detail": {
+        "kicker": "Plugin Hook · jm_option.py#L858-L918 & jm_plugin.py#L635-L676",
+        "heading": "after_album 生命周期插件分发与安全异常隔离",
+        "statusLabel": "Archived 47 Files",
+        "fields": [
+          { "label": "插件标识", "value": "plugin_key = 'zip' (ZipPlugin)" },
+          { "label": "打包级别", "value": "level = 'album'（由 album 非空自动推导）" },
+          { "label": "导出路径", "value": "./exports/album_422866.zip" },
+          { "label": "异常隔离", "value": "safe=True 时捕获 PluginValidationException / JmcomicException / BaseException 记日志而不中断主流程", "wide": true }
+        ],
+        "markdown": "### 插件与清单协同流程\n1. `JmOption.call_all_plugin('after_album')` 从 `REGISTRY_PLUGIN` 实例化 `ZipPlugin`。\n2. `ZipPlugin.invoke()` 读取 `downloader.download_success_dict`，按章节归档 47 张已解密图片。\n3. 归档关闭成功后调用 `downloader.record_export_filepath(album, zip_path)`，把 `.zip` 路径登记到当前活动清单的 `export_filepath_dict['zip']`。\n4. 紧接着触发挂载在 `after_album` 的动态 `Feature` 钩子（`_invoke_features_for`）。",
+        "links": [
+          {
+            "label": "查看 JmOption.call_all_plugin",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_option.py#L858-L918"
+          },
+          {
+            "label": "查看 ZipPlugin.invoke",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_plugin.py#L635-L676"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e17",
+      "from": "downloader",
+      "to": "downloader",
+      "kind": "lifecycle",
+      "label": "finish_manifest(album)",
+      "summary": "按 photo.index 与 image.index 排序汇总 47 条图片路径及 ZIP 导出路径，写入 album.duration",
+      "timestamp": "2026-04-10T08:15:18.370Z",
+      "durationMs": 12,
+      "segmentId": "seg_postprocess_verdict",
+      "style": "default",
+      "display": "dot",
+      "status": "ok",
+      "detail": {
+        "kicker": "Manifest Finalize · jm_downloader.py#L326-L347",
+        "heading": "finally 块收尾聚合下载清单",
+        "statusLabel": "Manifest Sealed",
+        "fields": [
+          { "label": "图片清单条目", "value": "47 条（按章节与页码稳定排序）" },
+          { "label": "导出清单条目", "value": "export_filepath_dict['zip'] = ['./exports/album_422866.zip']" },
+          { "label": "失败统计", "value": "download_failed_photo=0, download_failed_image=1" },
+          { "label": "all_success", "value": "False（因 has_download_failures 为 True）" }
+        ]
+      }
+    },
+    {
+      "id": "e18",
+      "from": "downloader",
+      "to": "caller",
+      "kind": "termination",
+      "label": "raise_if_has_exception() → PartialDownloadFailedException",
+      "summary": "check_exception=True 检出 1 张失败图片，携带完整 downloader 上下文上抛供调用方补下",
+      "timestamp": "2026-04-10T08:15:18.395Z",
+      "durationMs": 25,
+      "segmentId": "seg_postprocess_verdict",
+      "style": "emphasis",
+      "display": "card",
+      "status": "error",
+      "badges": [
+        {
+          "text": "PARTIAL_FAILED",
+          "tone": "error",
+          "icon": "alert"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "异常汇总终结",
+        "body": "下载器收尾阶段检出 1 张失败图片（photo_422866/00024.webp），按 check_exception=True 策略上抛 PartialDownloadFailedException，同时保留 47 页落盘文件与 ZIP 归档供补偿重试。"
+      },
+      "detail": {
+        "kicker": "Partial Failure Escalation · jm_downloader.py#L410-L425",
+        "heading": "部分失败聚合上抛与补偿恢复上下文",
+        "statusLabel": "Terminated with Partial Failures",
+        "termination": {
+          "title": "PartialDownloadFailedException（共 1 个图片下载失败）",
+          "reason": "单本下载已尽可能完成其余 47 张图片及插件归档；由于调用方开启 check_exception=True，_execute_sync_download 在收尾调用 dler.raise_if_has_exception() 将缺失页显式暴露，避免静默缺页。",
+          "rawCode": "PartialDownloadFailedException"
+        },
+        "fields": [
+          { "label": "异常类", "value": "jmcomic.jm_exception.PartialDownloadFailedException" },
+          { "label": "携带上下文键", "value": "ExceptionTool.CONTEXT_KEY_DOWNLOADER -> dler" },
+          { "label": "失败清单", "value": "[(JmImageDetail(422866/00024.webp), RequestRetryAllFailException)]", "wide": true },
+          { "label": "调用方恢复建议", "value": "从 e.context['downloader'].download_failed_image 提取失败项单独补下，或复跑 download_album 利用 cache=True 跳过已落盘的 47 页", "wide": true }
+        ],
+        "callout": {
+          "title": "设计权衡：局部容错 + 尾部显式告警",
+          "status": "Fail-Late Semantics",
+          "tone": "info",
+          "body": "图片级失败不在中途直接中断线程池，而是先保全其余 98% 的下载成果与导出清单，再于尾部由 check_exception 统一决定是否抛异常——兼顾高吞吐断点续传与数据完整性校验。"
+        },
+        "links": [
+          {
+            "label": "查看 raise_if_has_exception",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/jm_downloader.py#L410-L425"
+          },
+          {
+            "label": "查看 _execute_sync_download",
+            "href": "https://github.com/hect0x7/JMComic-Crawler-Python/blob/81f2a77/src/jmcomic/api.py#L73-L84"
+          }
+        ]
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss_api_524",
+      "kind": "error",
+      "source": "JmApiClient.validate_api_resp_for_retry",
+      "actor": "upstream_api",
+      "message": "主站节点 api-node-1 返回 HTTP 524 源站超时，触发失败计数递增与切域重试",
+      "eventId": "e05",
+      "timestamp": "2026-04-10T08:15:12.382Z",
+      "durationMs": 1520,
+      "detail": "状态码 >= 500 命中 JM_ERROR_STATUS_CODE[524]，_record_domain_failure 将 api-node-1 记为 fail=1，下次尝试自动选中 api-node-2。"
+    },
+    {
+      "id": "iss_empty_images",
+      "kind": "error",
+      "source": "JmApiClient.validate_api_resp_for_retry",
+      "actor": "upstream_api",
+      "message": "节点 api-node-2 的 /chapter 返回 HTTP 200 但解密后 images 为空列表，触发统一响应校验拦截重试",
+      "eventId": "e09",
+      "timestamp": "2026-04-10T08:15:14.242Z",
+      "durationMs": 265,
+      "detail": "commit 81f2a77 将该规则下沉至同步/异步共用的 validate_api_resp_for_retry()，拦截后将 api-node-2 记为 fail=1 并自动切换至 api-node-3，防止静默漏图。"
+    },
+    {
+      "id": "iss_serial_additional_field",
+      "kind": "inefficiency",
+      "source": "JmApiClient.fetch_photo_additional_field",
+      "actor": "api_client",
+      "message": "同步 get_photo_detail 串行获取 album 与 scramble_id，首章存在额外串行等待",
+      "eventId": "e11",
+      "timestamp": "2026-04-10T08:15:14.760Z",
+      "durationMs": 195,
+      "detail": "源码 jm_client_impl.py:973 已标注串行排队开销；同本后续章节可命中 SCRAMBLE_CACHE，高并发拉取多本时可使用 PhotoConcurrentFetcherProxy 并行优化。"
+    },
+    {
+      "id": "iss_cdn_502",
+      "kind": "error",
+      "source": "JmImageResp.require_success",
+      "actor": "media_cdn",
+      "message": "图床节点 cdn-msp-1 返回 HTTP 502 空响应体，经独立图床计数切换至 cdn-msp-2",
+      "eventId": "e13",
+      "timestamp": "2026-04-10T08:15:15.010Z",
+      "durationMs": 412,
+      "detail": "仅更新 _image_domain_fail_count['cdn-msp-1']=1，不污染主站 API 节点的健康度统计。"
+    },
+    {
+      "id": "iss_img_retry_exhausted",
+      "kind": "error",
+      "source": "AbstractJmClient.fallback",
+      "actor": "media_cdn",
+      "message": "00024.webp 耗尽 5 次图床重试抛出 RequestRetryAllFailException，已由 @catch_exception 隔离登记",
+      "eventId": "e15",
+      "timestamp": "2026-04-10T08:15:16.210Z",
+      "durationMs": 1480,
+      "detail": "所有候选图床均返回 404/502，失败详情保留在 downloader.download_failed_image，未阻断其余 47 张图片及插件归档。"
+    },
+    {
+      "id": "iss_partial_termination",
+      "kind": "termination",
+      "source": "BaseDownloader.raise_if_has_exception",
+      "actor": "downloader",
+      "message": "收尾检出 1 张失败图片，按 check_exception=True 上抛 PartialDownloadFailedException",
+      "eventId": "e18",
+      "timestamp": "2026-04-10T08:15:18.395Z",
+      "durationMs": 25,
+      "detail": "异常 context 中附带 downloader 实例，支持调用方精准补下缺失页并复用已落盘缓存。"
+    }
+  ]
+}

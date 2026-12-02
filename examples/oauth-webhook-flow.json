@@ -1,0 +1,494 @@
+{
+  "$schema": "../schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "OAuth2 PKCE Sign-In & Webhook Reconciliation",
+    "subtitle": "End-to-end authentication handshake, billing checkout, HMAC signature verification failure, and key-rotation recovery",
+    "locale": "en",
+    "theme": "auto",
+    "generatedAt": "2026-04-08T09:22:34.000Z",
+    "source": "Auth & Billing Gateway Audit",
+    "tags": ["oauth2", "pkce", "webhooks", "hmac", "billing"]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "Correlation ID",
+        "value": "corr_88f1c9a0e4b2",
+        "href": "https://observability.example.com/traces/corr_88f1c9a0e4b2",
+        "copyable": true
+      },
+      {
+        "label": "Subscription",
+        "value": "sub_pro_51092",
+        "copyable": true,
+        "relatedHref": "https://billing.example.com/subscriptions/sub_pro_51092",
+        "relatedLabel": "Billing"
+      },
+      {
+        "label": "Webhook Event",
+        "value": "evt_inv_paid_9031",
+        "copyable": true
+      }
+    ],
+    "links": [
+      {
+        "label": "OAuth Spec",
+        "href": "https://docs.example.com/auth/oauth2-pkce",
+        "icon": "docs"
+      },
+      {
+        "label": "Webhook Delivery Log",
+        "href": "https://billing.example.com/webhooks/evt_inv_paid_9031",
+        "icon": "logs"
+      }
+    ],
+    "verdict": {
+      "label": "Reconciled · Recovered on Delivery #2",
+      "category": "Key Rotation Lag",
+      "status": "Recovered",
+      "tone": "success",
+      "code": "WEBHOOK_RECONCILED_AFTER_KEY_REFRESH",
+      "summary": "OAuth2 PKCE sign-in and checkout session creation succeeded cleanly. The first invoice.paid webhook delivery failed HMAC-SHA256 verification because Webhook Worker still cached signing key whsec_v11 after Billing API rotated to whsec_v12. Worker refreshed its JWKS/signing key cache and reconciled subscription sub_pro_51092 on delivery attempt #2."
+    }
+  },
+  "metrics": [
+    {
+      "label": "Auth Handshake",
+      "value": 342,
+      "unit": "ms",
+      "tooltip": "Authorization code exchange + PKCE verifier validation",
+      "tone": "success"
+    },
+    {
+      "label": "Webhook Deliveries",
+      "value": 2,
+      "unit": "attempts",
+      "tooltip": "Attempt #1 returned 401 signature mismatch; Attempt #2 returned 200 OK",
+      "tone": "warning"
+    },
+    {
+      "label": "Reconciliation Delay",
+      "value": "15.4",
+      "unit": "s",
+      "tooltip": "Elapsed time between invoice.paid emission and entitlement activation",
+      "tone": "info"
+    },
+    {
+      "label": "Entitlement Status",
+      "value": "Active",
+      "tooltip": "Pro plan features unlocked idempotently for user usr_3019",
+      "tone": "success"
+    }
+  ],
+  "participants": [
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sublabel": "SPA Client",
+      "color": "#2563eb",
+      "description": "Single-page web client generating ephemeral PKCE verifier/challenge pairs in WebCrypto."
+    },
+    {
+      "id": "webapp",
+      "label": "Web App",
+      "sublabel": "bff-api v4.3",
+      "color": "#0891b2",
+      "description": "Backend-for-frontend server handling OAuth token exchange, session cookies, and entitlement reads."
+    },
+    {
+      "id": "auth",
+      "label": "Auth Server",
+      "sublabel": "oidc-idp",
+      "color": "#7c3aed",
+      "description": "OIDC identity provider validating PKCE S256 challenges and minting short-lived RS256 JWTs."
+    },
+    {
+      "id": "billing",
+      "label": "Billing API",
+      "sublabel": "stripe-like-core",
+      "color": "#059669",
+      "description": "Subscription & invoicing API emitting HMAC-SHA256 signed webhook deliveries with exponential retry."
+    },
+    {
+      "id": "webhook",
+      "label": "Webhook Worker",
+      "sublabel": "billing-sync-worker",
+      "color": "#d97706",
+      "description": "Idempotent consumer verifying webhook signatures, deduplicating event IDs, and syncing plan entitlements."
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg-pkce",
+      "label": "OAuth2 Authorization Code + PKCE",
+      "owner": "auth",
+      "fromEventId": "ow-01",
+      "toEventId": "ow-03",
+      "tone": "info",
+      "links": [
+        {
+          "label": "OIDC Audit",
+          "href": "https://observability.example.com/auth/corr_88f1c9a0e4b2",
+          "title": "Inspect OIDC grant verification"
+        }
+      ]
+    },
+    {
+      "id": "seg-checkout",
+      "label": "Checkout & Invoice Settlement",
+      "owner": "billing",
+      "fromEventId": "ow-04",
+      "toEventId": "ow-05",
+      "tone": "neutral"
+    },
+    {
+      "id": "seg-webhook",
+      "label": "Webhook Verification & Key-Rotation Recovery",
+      "owner": "webhook",
+      "fromEventId": "ow-06",
+      "toEventId": "ow-10",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "Delivery Attempts",
+          "href": "https://billing.example.com/webhooks/evt_inv_paid_9031",
+          "title": "View webhook HTTP responses"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "ow-01",
+      "from": "browser",
+      "to": "auth",
+      "kind": "call",
+      "display": "card",
+      "style": "default",
+      "status": "ok",
+      "label": "GET /oauth/authorize (PKCE S256)",
+      "summary": "Returns authorization code ac_77e1b2 after user consent",
+      "timestamp": "2026-04-08T09:22:10.000Z",
+      "durationMs": 215,
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "Browser",
+        "body": "Initiated OAuth2 PKCE S256 authorization flow for scopes openid profile billing:write."
+      },
+      "detail": {
+        "kicker": "OAUTH2 PKCE · STEP 1",
+        "heading": "Authorization Request with Code Challenge",
+        "statusLabel": "302 Redirect",
+        "fields": [
+          { "label": "Grant Type", "value": "authorization_code + PKCE (S256)" },
+          { "label": "State Nonce", "value": "st_81f90c22 (verified)" },
+          { "label": "Scopes", "value": "openid profile billing:write", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "ow-02",
+      "from": "browser",
+      "to": "webapp",
+      "kind": "message",
+      "display": "card",
+      "style": "default",
+      "status": "ok",
+      "label": "POST /api/auth/callback (code + verifier)",
+      "summary": "Exchanges code via BFF without exposing refresh token to browser",
+      "timestamp": "2026-04-08T09:22:10.260Z",
+      "durationMs": 12
+    },
+    {
+      "id": "ow-03",
+      "from": "webapp",
+      "to": "auth",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "POST /oauth/token (PKCE verify)",
+      "summary": "SHA256(verifier) matched · issued RS256 access_token (900s)",
+      "timestamp": "2026-04-08T09:22:10.285Z",
+      "durationMs": 115,
+      "badges": [
+        { "text": "PKCE Valid", "tone": "success", "icon": "check" }
+      ],
+      "detail": {
+        "kicker": "OAUTH2 PKCE · STEP 2",
+        "heading": "Token Exchange & Verifier Proof",
+        "statusLabel": "200 OK",
+        "io": {
+          "inputLabel": "Token Exchange (Redacted)",
+          "outputLabel": "Token Claims Summary",
+          "input": {
+            "grant_type": "authorization_code",
+            "client_id": "web_spa_prod",
+            "code": "ac_77e1b2...[redacted]",
+            "code_verifier": "pkce_v_[redacted_64B]"
+          },
+          "output": {
+            "token_type": "Bearer",
+            "expires_in": 900,
+            "scope": "openid profile billing:write",
+            "sub": "usr_3019",
+            "amr": ["pwd", "webauthn"]
+          }
+        }
+      }
+    },
+    {
+      "id": "ow-04",
+      "from": "webapp",
+      "to": "billing",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "CreateCheckoutSession(plan=pro_annual)",
+      "summary": "cs_live_49201 · invoice inv_8812 settled",
+      "timestamp": "2026-04-08T09:22:12.400Z",
+      "durationMs": 390,
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "Web App → Billing API",
+        "body": "Created checkout session cs_live_49201 for Pro Annual plan ($240.00/yr). Payment captured cleanly."
+      },
+      "detail": {
+        "kicker": "BILLING CHECKOUT",
+        "heading": "POST /v1/checkout/sessions",
+        "statusLabel": "201 Created",
+        "fields": [
+          { "label": "Customer", "value": "cus_3019" },
+          { "label": "Plan", "value": "pro_annual ($240.00/yr)" },
+          { "label": "Invoice", "value": "inv_8812 (paid)" },
+          { "label": "Entitlement Sync", "value": "Pending webhook confirmation" }
+        ]
+      }
+    },
+    {
+      "id": "ow-05",
+      "from": "webapp",
+      "to": "browser",
+      "kind": "message",
+      "display": "dot",
+      "style": "dashed",
+      "status": "pending",
+      "label": "UI polling entitlement status (sub_pro_51092 pending)",
+      "timestamp": "2026-04-08T09:22:13.050Z",
+      "durationMs": 8
+    },
+    {
+      "id": "ow-06",
+      "from": "billing",
+      "to": "webhook",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "error",
+      "label": "POST /webhooks/billing · invoice.paid (#1)",
+      "summary": "401 WEBHOOK_SIGNATURE_MISMATCH · key_id whsec_v12 unknown",
+      "timestamp": "2026-04-08T09:22:18.100Z",
+      "durationMs": 28,
+      "badges": [
+        { "text": "401 HMAC Fail", "tone": "error", "icon": "alert", "tooltip": "Header key_id whsec_v12 did not match cached secret whsec_v11" }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Billing API → Webhook Worker",
+        "body": "Delivery #1 for evt_inv_paid_9031 rejected with 401 WEBHOOK_SIGNATURE_MISMATCH because local signing key cache held stale whsec_v11."
+      },
+      "detail": {
+        "kicker": "WEBHOOK DELIVERY #1",
+        "heading": "HMAC-SHA256 Verification Failure",
+        "statusLabel": "401 Unauthorized",
+        "description": "Webhook Worker verifies raw request body bytes against Billing-Signature header using constant-time HMAC-SHA256 comparison and a 300-second replay tolerance window.",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "1 · TIME",
+            "label": "Replay Window Check",
+            "text": "Header timestamp skew is +1.2s (within +/-300s tolerance).",
+            "meta": "PASS"
+          },
+          {
+            "kind": "condition",
+            "badge": "2 · KEY",
+            "label": "Resolve Signing Secret",
+            "text": "Header requested key_id=whsec_v12, but worker cache only contained whsec_v11 (TTL remaining 214s).",
+            "meta": "MISS"
+          },
+          {
+            "kind": "action",
+            "badge": "3 · REJECT",
+            "label": "Return HTTP 401 & Schedule Refresh",
+            "text": "Reject unverified payload immediately and enqueue out-of-band secret ring reload from KMS."
+          }
+        ],
+        "io": {
+          "inputLabel": "Webhook Header & Envelope",
+          "outputLabel": "Worker Verification Error",
+          "input": {
+            "eventId": "evt_inv_paid_9031",
+            "type": "invoice.paid",
+            "signatureHeader": "t=1775640137,kid=whsec_v12,v1=7d94a1...[redacted]",
+            "subscriptionId": "sub_pro_51092"
+          },
+          "output": {
+            "success": false,
+            "status": "unauthorized",
+            "error": {
+              "code": "WEBHOOK_SIGNATURE_MISMATCH",
+              "message": "No cached HMAC signing secret matched header key_id whsec_v12",
+              "expectedKeyId": "whsec_v11",
+              "receivedKeyId": "whsec_v12"
+            }
+          },
+          "highlights": [
+            {
+              "path": "error.code",
+              "value": "WEBHOOK_SIGNATURE_MISMATCH",
+              "reason": true,
+              "message": "Constant-time HMAC verification aborted on unknown key_id"
+            },
+            {
+              "path": "error.receivedKeyId",
+              "value": "whsec_v12",
+              "message": "Newly rotated secret not yet loaded in worker cache"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ow-07",
+      "from": "webhook",
+      "to": "webhook",
+      "kind": "lifecycle",
+      "display": "card",
+      "style": "default",
+      "status": "warning",
+      "label": "Reload Signing Key Ring from KMS (whsec_v11 + whsec_v12)",
+      "summary": "Dual-key overlap window active · cache TTL lowered to 60s",
+      "timestamp": "2026-04-08T09:22:18.320Z",
+      "durationMs": 145,
+      "badges": [
+        { "text": "Key Refresh", "tone": "info", "icon": "retry" }
+      ],
+      "detail": {
+        "kicker": "SECRET ROTATION RECOVERY",
+        "heading": "KMS Key Ring Reloaded",
+        "statusLabel": "2 Active Keys",
+        "callout": {
+          "title": "Preventive Fix Applied",
+          "status": "Recommended",
+          "tone": "info",
+          "body": "Always pre-publish new signing key IDs in KMS 15 minutes before activating them on the sender, and trigger immediate cache-miss reload on unknown kid headers."
+        }
+      }
+    },
+    {
+      "id": "ow-08",
+      "from": "billing",
+      "to": "webhook",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "POST /webhooks/billing · invoice.paid (#2)",
+      "summary": "200 OK · HMAC verified with whsec_v12 · idempotency lock acquired",
+      "timestamp": "2026-04-08T09:22:33.100Z",
+      "durationMs": 74,
+      "badges": [
+        { "text": "Retry #1", "tone": "info", "icon": "retry" },
+        { "text": "Verified", "tone": "success", "icon": "check" }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Billing API → Webhook Worker",
+        "body": "Delivery #2 for evt_inv_paid_9031 verified cleanly against whsec_v12 and marked processed."
+      },
+      "detail": {
+        "kicker": "WEBHOOK DELIVERY #2",
+        "heading": "Verified & Reconciled",
+        "statusLabel": "200 OK",
+        "io": {
+          "inputLabel": "Webhook Payload",
+          "outputLabel": "Worker Ack",
+          "input": {
+            "eventId": "evt_inv_paid_9031",
+            "type": "invoice.paid",
+            "subscriptionId": "sub_pro_51092",
+            "customerId": "cus_3019",
+            "amountPaidCents": 24000
+          },
+          "output": {
+            "success": true,
+            "dedupStatus": "INSERTED",
+            "entitlementVersion": 14,
+            "plan": "pro_annual"
+          }
+        }
+      }
+    },
+    {
+      "id": "ow-09",
+      "from": "webhook",
+      "to": "webapp",
+      "kind": "message",
+      "display": "card",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "Activate Entitlement (usr_3019 → pro_annual)",
+      "summary": "Invalidated session cache · pushed SSE update",
+      "timestamp": "2026-04-08T09:22:33.240Z",
+      "durationMs": 31
+    },
+    {
+      "id": "ow-10",
+      "from": "webapp",
+      "to": "browser",
+      "kind": "message",
+      "display": "inline",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "SSE event entitlement.updated received: Pro Annual plan (sub_pro_51092) is now active with seat quota updated immediately in the browser workspace.",
+      "timestamp": "2026-04-08T09:22:33.480Z",
+      "durationMs": 14,
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "Web App → Browser",
+        "body": "Pushed entitlement.updated over SSE: Pro Annual subscription sub_pro_51092 is now active."
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss-ow-1",
+      "kind": "error",
+      "source": "WebhookVerifier",
+      "actor": "Webhook Worker",
+      "message": "WEBHOOK_SIGNATURE_MISMATCH: Unknown rotated signing key whsec_v12 on delivery #1",
+      "eventId": "ow-06",
+      "timestamp": "2026-04-08T09:22:18.100Z",
+      "durationMs": 28
+    },
+    {
+      "id": "iss-ow-2",
+      "kind": "warning",
+      "source": "KeyRingCache",
+      "actor": "Webhook Worker",
+      "message": "Signing secret cache lagged 15s behind sender key rotation",
+      "eventId": "ow-07",
+      "timestamp": "2026-04-08T09:22:18.320Z",
+      "durationMs": 145
+    }
+  ]
+}

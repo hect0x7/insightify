@@ -1,0 +1,663 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/hect0x7/insightify/main/schemas/sequence.schema.json",
+  "title": "Insightify Sequence Specification",
+  "description": "Domain-agnostic JSON intermediate representation for compiling interactive sequence insight diagrams into self-contained HTML.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "diagramType", "meta", "participants", "events"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference for editor tooling."
+    },
+    "schemaVersion": {
+      "const": "1.0",
+      "description": "Specification version. Must be \"1.0\"."
+    },
+    "diagramType": {
+      "const": "sequence",
+      "description": "Diagram layout kind. Must be \"sequence\"."
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    },
+    "header": {
+      "$ref": "#/$defs/header"
+    },
+    "metrics": {
+      "type": "array",
+      "description": "Overview KPI metrics. If omitted, helpful summary metrics are derived automatically.",
+      "items": {
+        "$ref": "#/$defs/metric"
+      }
+    },
+    "participants": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Ordered actors, services, agents, or systems rendered as vertical lanes.",
+      "items": {
+        "$ref": "#/$defs/participant"
+      }
+    },
+    "segments": {
+      "type": "array",
+      "description": "Optional dashed grouping frames spanning contiguous events. Each segment must reference at least one event via eventIds, fromEventId/toEventId, or event.segmentId, and its resolved event indices must form a contiguous range after ordering.",
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "description": "Interactions, calls, lifecycle markers, and terminations between participants. Contiguous runs of timestamped events are stably sorted chronologically while untimestamped events stay anchored in author order.",
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    },
+    "issues": {
+      "type": "array",
+      "description": "Optional explicit diagnostic findings. Events with status=\"error\" or kind=\"termination\" are also auto-extracted when not already listed for the same kind.",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "idString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\S(?:.*\\S)?$"
+    },
+    "safeUrl": {
+      "type": "string",
+      "minLength": 8,
+      "pattern": "^https?://[^\\s/?#@\\\\]+(?:[/?#][^\\s\\\\]*)?$",
+      "description": "External lowercase http:// or https:// URL without whitespace, backslashes, or embedded credentials."
+    },
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+      "description": "3-digit or 6-digit hexadecimal color code without surrounding whitespace."
+    },
+    "timestamp": {
+      "description": "Strict ISO-8601 date/date-time string (offsetless values default to UTC 'Z') or Unix epoch milliseconds in [0, 8640000000000000].",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?:T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,9})?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)?)?$"
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8640000000000000
+        }
+      ]
+    },
+    "tone": {
+      "type": "string",
+      "enum": ["neutral", "info", "success", "warning", "error"]
+    },
+    "locale": {
+      "type": "string",
+      "enum": ["en", "zh"],
+      "default": "en"
+    },
+    "theme": {
+      "type": "string",
+      "enum": ["light", "dark", "auto"],
+      "default": "auto"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Primary diagram title displayed in the header and document <title>."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Concise subtitle explaining the trace, flow, or incident context."
+        },
+        "locale": {
+          "$ref": "#/$defs/locale",
+          "description": "Initial UI chrome language (users can toggle live between EN and ZH)."
+        },
+        "theme": {
+          "$ref": "#/$defs/theme",
+          "description": "Initial color theme mode."
+        },
+        "generatedAt": {
+          "$ref": "#/$defs/timestamp",
+          "description": "Optional generation timestamp (strict ISO-8601 string or epoch ms)."
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin system or context label (e.g. \"Production Telemetry\", \"CI Run #412\")."
+        },
+        "tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyString" },
+          "description": "Short metadata tags displayed in the header."
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Identifier label (e.g. \"Trace ID\", \"Deployment\", \"Request ID\")."
+        },
+        "value": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Identifier value."
+        },
+        "href": {
+          "$ref": "#/$defs/safeUrl",
+          "description": "Optional deep link for this identifier."
+        },
+        "copyable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to render a one-click copy action."
+        },
+        "relatedHref": {
+          "$ref": "#/$defs/safeUrl",
+          "description": "Optional secondary link to a related resource or view."
+        },
+        "relatedLabel": {
+          "type": "string",
+          "description": "Optional tooltip or accessible label for relatedHref."
+        }
+      }
+    },
+    "headerLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "href"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "href": { "$ref": "#/$defs/safeUrl" },
+        "icon": {
+          "type": "string",
+          "enum": ["external", "logs", "trace", "repo", "docs", "alert", "link"],
+          "default": "external"
+        }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Short KPI label (e.g. \"Outcome\", \"Root Cause\", \"Verdict\")."
+        },
+        "category": {
+          "type": "string",
+          "description": "Primary verdict headline shown in the overview strip."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status pill displayed inside the verdict popover."
+        },
+        "tone": {
+          "$ref": "#/$defs/tone",
+          "default": "neutral"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Detailed explanation displayed in the verdict popover."
+        },
+        "code": {
+          "type": "string",
+          "description": "Optional machine-readable verdict or error code."
+        }
+      }
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identity" }
+        },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/headerLink" }
+        },
+        "verdict": {
+          "$ref": "#/$defs/verdict"
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "value": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "number" }
+          ]
+        },
+        "unit": { "type": "string" },
+        "tooltip": { "type": "string" },
+        "tone": {
+          "$ref": "#/$defs/tone",
+          "default": "neutral"
+        }
+      }
+    },
+    "participant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idString",
+          "description": "Unique identifier referenced by events and segments."
+        },
+        "label": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Display name shown at the top of the lane."
+        },
+        "sublabel": {
+          "type": "string",
+          "description": "Secondary role or component type caption."
+        },
+        "color": {
+          "$ref": "#/$defs/hexColor",
+          "description": "Accent hex color for the lane, arrows, and cards. Auto-assigned when omitted."
+        },
+        "status": {
+          "type": "string",
+          "description": "Optional explicit status caption under the lane header; auto-computed from events when omitted."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional extended description for tooltips or accessibility."
+        }
+      }
+    },
+    "segmentLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "href"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "href": { "$ref": "#/$defs/safeUrl" },
+        "title": { "type": "string" }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "$ref": "#/$defs/idString" },
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "owner": {
+          "$ref": "#/$defs/idString",
+          "description": "Optional participant ID whose color themes this segment frame."
+        },
+        "eventIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/idString" },
+          "description": "Explicit contiguous event IDs covered by this segment."
+        },
+        "fromEventId": {
+          "$ref": "#/$defs/idString",
+          "description": "Optional inclusive starting event ID of the segment."
+        },
+        "toEventId": {
+          "$ref": "#/$defs/idString",
+          "description": "Optional inclusive ending event ID of the segment."
+        },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/segmentLink" },
+          "description": "External deep links displayed in the segment frame header."
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        }
+      }
+    },
+    "badge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "$ref": "#/$defs/nonEmptyString" },
+        "tone": {
+          "$ref": "#/$defs/tone",
+          "default": "neutral"
+        },
+        "icon": {
+          "type": "string",
+          "enum": ["clock", "alert", "retry", "check", "info"]
+        },
+        "tooltip": { "type": "string" }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": { "$ref": "#/$defs/safeUrl" },
+        "alt": { "type": "string" },
+        "href": { "$ref": "#/$defs/safeUrl" }
+      }
+    },
+    "timelineConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include": {
+          "type": "boolean",
+          "description": "Explicitly include or exclude this event from the Timeline drawer."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["left", "right", "system"],
+          "description": "Alignment role in the chronological transcript drawer."
+        },
+        "speaker": { "type": "string" },
+        "body": { "type": "string" }
+      }
+    },
+    "detailQuote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "label": { "type": "string" },
+        "text": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "detailTermination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "reason"],
+      "properties": {
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "reason": { "$ref": "#/$defs/nonEmptyString" },
+        "rawCode": { "type": "string" }
+      }
+    },
+    "detailField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "value": { "type": "string" },
+        "wide": { "type": "boolean" }
+      }
+    },
+    "detailStepItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "value": { "type": "string" }
+      }
+    },
+    "detailStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "text"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["condition", "branch", "action", "switch", "note", "resource"]
+        },
+        "badge": { "type": "string" },
+        "label": { "type": "string" },
+        "text": { "$ref": "#/$defs/nonEmptyString" },
+        "meta": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/detailStepItem" }
+        }
+      }
+    },
+    "ioHighlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "JSON path into the output payload; dot notation is recommended (e.g. \"error.code\" or \"items.0.status\"), and bracket array indices (e.g. \"items[0].status\") are also accepted (no leading \"$.\"). Object keys containing literal dots cannot be addressed."
+        },
+        "value": {
+          "type": ["string", "number", "boolean", "null"],
+          "description": "Optional exact JSON primitive value to match at path."
+        },
+        "reason": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether this highlighted field carries the human-readable failure reason."
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional tooltip text for the highlighted JSON field."
+        }
+      }
+    },
+    "detailIo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inputLabel": { "type": "string" },
+        "outputLabel": { "type": "string" },
+        "input": {
+          "description": "Structured JSON value or raw text string representing the call input."
+        },
+        "output": {
+          "description": "Structured JSON value or raw text string representing the call output."
+        },
+        "highlights": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ioHighlight" },
+          "description": "Explicit JSON paths to highlight inside output. Common error envelopes (including top-level arrays of objects) are also auto-detected."
+        }
+      }
+    },
+    "detailCallout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "body"],
+      "properties": {
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "status": { "type": "string" },
+        "body": { "$ref": "#/$defs/nonEmptyString" },
+        "tone": {
+          "$ref": "#/$defs/tone",
+          "default": "neutral"
+        }
+      }
+    },
+    "detailRaw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content"],
+      "properties": {
+        "label": { "type": "string" },
+        "content": {
+          "description": "Raw payload text or JSON value rendered inside a collapsible disclosure."
+        }
+      }
+    },
+    "detailLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "href"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "href": { "$ref": "#/$defs/safeUrl" }
+      }
+    },
+    "eventDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kicker": { "type": "string" },
+        "heading": { "type": "string" },
+        "statusLabel": { "type": "string" },
+        "description": {
+          "type": "string",
+          "description": "Optional single-line clamped description with expandable disclosure."
+        },
+        "quote": { "$ref": "#/$defs/detailQuote" },
+        "termination": { "$ref": "#/$defs/detailTermination" },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/detailField" }
+        },
+        "markdown": { "type": "string" },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/detailStep" }
+        },
+        "io": { "$ref": "#/$defs/detailIo" },
+        "images": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/image" }
+        },
+        "callout": { "$ref": "#/$defs/detailCallout" },
+        "raw": { "$ref": "#/$defs/detailRaw" },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/detailLink" }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "kind", "label"],
+      "properties": {
+        "id": { "$ref": "#/$defs/idString" },
+        "from": {
+          "$ref": "#/$defs/idString",
+          "description": "Origin participant ID."
+        },
+        "to": {
+          "$ref": "#/$defs/idString",
+          "description": "Target participant ID. May equal \"from\" for self-calls, lifecycle markers, or terminations."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["message", "call", "lifecycle", "termination"]
+        },
+        "label": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Primary concise label displayed on the sequence arrow/card."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Optional secondary summary line for two-line cards."
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Optional event execution duration in milliseconds."
+        },
+        "segmentId": {
+          "$ref": "#/$defs/idString",
+          "description": "Optional segment ID to assign this event to a grouping frame."
+        },
+        "style": {
+          "type": "string",
+          "enum": ["default", "emphasis", "tool", "dashed"]
+        },
+        "display": {
+          "type": "string",
+          "enum": ["card", "inline", "dot"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "error", "warning", "pending", "muted"]
+        },
+        "badges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/badge" }
+        },
+        "thumbnails": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/image" }
+        },
+        "timeline": {
+          "$ref": "#/$defs/timelineConfig"
+        },
+        "detail": {
+          "$ref": "#/$defs/eventDetail"
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "source", "message"],
+      "properties": {
+        "id": { "$ref": "#/$defs/idString" },
+        "kind": {
+          "type": "string",
+          "enum": ["error", "warning", "termination", "inefficiency"]
+        },
+        "source": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Operation, check, or component where the issue originated."
+        },
+        "actor": {
+          "type": "string",
+          "description": "Participant ID or display name associated with this issue."
+        },
+        "message": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Concise diagnostic message."
+        },
+        "eventId": {
+          "$ref": "#/$defs/idString",
+          "description": "Optional event ID enabling one-click jump/focus in the diagram."
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "detail": {
+          "type": "string",
+          "description": "Optional supplemental diagnostic context."
+        }
+      }
+    }
+  }
+}

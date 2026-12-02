@@ -1,0 +1,552 @@
+{
+  "$schema": "../schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "CI/CD Canary Rollout Failure & Automated Rollback",
+    "subtitle": "Canary release pipeline detecting HTTP 503 error-budget burn and executing automated Helm rollback",
+    "locale": "en",
+    "theme": "auto",
+    "generatedAt": "2026-04-12T14:09:40.000Z",
+    "source": "Release Controller (prod-eu-west-1)",
+    "tags": ["cicd", "canary", "rollback", "slo", "kubernetes"]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "Pipeline",
+        "value": "pipe-89241",
+        "href": "https://ci.example.com/pipelines/89241",
+        "copyable": true,
+        "relatedHref": "https://ci.example.com/pipelines/89241/artifacts",
+        "relatedLabel": "Artifacts"
+      },
+      {
+        "label": "Commit",
+        "value": "a93d4e1f",
+        "href": "https://github.com/acme-platform/edge-router/commit/a93d4e1f",
+        "copyable": true
+      },
+      {
+        "label": "Image Digest",
+        "value": "sha256:7c41b8e0...9a22",
+        "copyable": true
+      }
+    ],
+    "links": [
+      {
+        "label": "GitHub Repo",
+        "href": "https://github.com/acme-platform/edge-router",
+        "icon": "repo"
+      },
+      {
+        "label": "Canary Dashboard",
+        "href": "https://observability.example.com/canary/edge-router/pipe-89241",
+        "icon": "trace"
+      },
+      {
+        "label": "Rollback Runbook",
+        "href": "https://runbooks.example.com/deploy/canary-rollback",
+        "icon": "docs"
+      }
+    ],
+    "verdict": {
+      "label": "Rolled Back · Canary SLO Violated",
+      "category": "Automated Safety Gate",
+      "status": "Stable Restored",
+      "tone": "error",
+      "code": "CANARY_SLO_BREACH_ROLLBACK",
+      "summary": "Release v3.12.0 passed unit/integration tests and deployed to 10% canary traffic, but two consecutive Prometheus SLO probes recorded 4.82% HTTP 503 responses and 640 ms p99 latency (breaching 1.0% / 250 ms gates) due to a leaked gRPC channel pool under production connection churn. Cluster automatically rolled back to v3.11.9 in 18 seconds."
+    }
+  },
+  "metrics": [
+    {
+      "label": "Pipeline Duration",
+      "value": "6m 14s",
+      "tooltip": "Total elapsed time from git push to confirmed stable rollback",
+      "tone": "info"
+    },
+    {
+      "label": "Canary Error Rate",
+      "value": "4.82",
+      "unit": "%",
+      "tooltip": "SLO gate max is 1.00% over 60s window",
+      "tone": "error"
+    },
+    {
+      "label": "Canary p99 Latency",
+      "value": 640,
+      "unit": "ms",
+      "tooltip": "Baseline v3.11.9 p99 latency was 92 ms (SLO max 250 ms)",
+      "tone": "error"
+    },
+    {
+      "label": "Rollback Time",
+      "value": "18.2",
+      "unit": "s",
+      "tooltip": "Traffic shifted back to 100% stable v3.11.9 with zero manual intervention",
+      "tone": "success"
+    }
+  ],
+  "participants": [
+    {
+      "id": "dev",
+      "label": "Developer",
+      "sublabel": "release-author",
+      "color": "#2563eb",
+      "description": "Engineer merging PR #1428 refactoring gRPC backend connection pooling."
+    },
+    {
+      "id": "git",
+      "label": "Git",
+      "sublabel": "main branch",
+      "color": "#4f46e5",
+      "description": "Protected source repository triggering signed webhook builds on merge commits."
+    },
+    {
+      "id": "ci",
+      "label": "CI Runner",
+      "sublabel": "gha-linux-arm64",
+      "color": "#0891b2",
+      "description": "Builds reproducible OCI images, signs provenance attestations, and orchestrates rollout stages."
+    },
+    {
+      "id": "tests",
+      "label": "Test Suite",
+      "sublabel": "unit + e2e + bench",
+      "color": "#059669",
+      "description": "Runs unit tests, contract tests, and synthetic load benchmarks before artifact publication."
+    },
+    {
+      "id": "registry",
+      "label": "Registry",
+      "sublabel": "ghcr-prod",
+      "color": "#7c3aed",
+      "description": "Immutable OCI artifact registry verifying SBOM and Cosign signatures."
+    },
+    {
+      "id": "cluster",
+      "label": "Cluster",
+      "sublabel": "k8s-eu-west-1",
+      "color": "#dc2626",
+      "description": "Production Kubernetes cluster running Argo Rollouts progressive canary delivery and SLO analysis."
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg-build",
+      "label": "Stage 1 · Build, Test & Sign",
+      "owner": "ci",
+      "fromEventId": "cd-01",
+      "toEventId": "cd-05",
+      "tone": "success",
+      "links": [
+        {
+          "label": "Build Logs",
+          "href": "https://ci.example.com/pipelines/89241/jobs/build",
+          "title": "Inspect CI build logs"
+        }
+      ]
+    },
+    {
+      "id": "seg-canary",
+      "label": "Stage 2 · 10% Canary Rollout & SLO Breach",
+      "owner": "cluster",
+      "fromEventId": "cd-06",
+      "toEventId": "cd-09",
+      "tone": "error",
+      "links": [
+        {
+          "label": "Prometheus Query",
+          "href": "https://observability.example.com/canary/edge-router/pipe-89241#slo",
+          "title": "Inspect canary SLO metrics"
+        }
+      ]
+    },
+    {
+      "id": "seg-rollback",
+      "label": "Stage 3 · Automated Rollback & Report",
+      "owner": "cluster",
+      "fromEventId": "cd-10",
+      "toEventId": "cd-12",
+      "tone": "warning"
+    }
+  ],
+  "events": [
+    {
+      "id": "cd-01",
+      "from": "dev",
+      "to": "git",
+      "kind": "message",
+      "display": "card",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "Merge PR #1428 → main (a93d4e1f)",
+      "summary": "refactor(grpc): switch backend router to lazy channel pool",
+      "timestamp": "2026-04-12T14:03:20.000Z",
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "Developer",
+        "body": "Merged PR #1428 (a93d4e1f): refactor(grpc) switch backend router to lazy channel pool."
+      },
+      "detail": {
+        "kicker": "SOURCE MERGE",
+        "heading": "PR #1428 Merged to main",
+        "statusLabel": "Signed Commit",
+        "fields": [
+          { "label": "Commit SHA", "value": "a93d4e1f8821c0e4" },
+          { "label": "Target Release", "value": "edge-router v3.12.0" },
+          { "label": "Changed Files", "value": "4 files (+182 / -94)", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "cd-02",
+      "from": "git",
+      "to": "ci",
+      "kind": "message",
+      "display": "dot",
+      "style": "dashed",
+      "status": "ok",
+      "label": "Trigger workflow deploy-prod (pipe-89241)",
+      "timestamp": "2026-04-12T14:03:22.000Z",
+      "durationMs": 420
+    },
+    {
+      "id": "cd-03",
+      "from": "ci",
+      "to": "tests",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "Run Unit & Integration Suite (412 tests)",
+      "summary": "412 passed · 0 failed · coverage 91.4%",
+      "timestamp": "2026-04-12T14:03:35.000Z",
+      "durationMs": 84200,
+      "badges": [
+        { "text": "412 Passed", "tone": "success", "icon": "check" }
+      ],
+      "detail": {
+        "kicker": "CI VERIFICATION",
+        "heading": "Automated Test Suite",
+        "statusLabel": "PASS",
+        "fields": [
+          { "label": "Unit Tests", "value": "348 / 348 passed" },
+          { "label": "Integration Tests", "value": "64 / 64 passed" },
+          { "label": "Coverage", "value": "91.4%" },
+          { "label": "Duration", "value": "84.2 s" }
+        ]
+      }
+    },
+    {
+      "id": "cd-04",
+      "from": "ci",
+      "to": "tests",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "warning",
+      "label": "Run Synthetic Bench (1k RPS)",
+      "summary": "Passed gate, but memory RSS grew +18% over 60s steady load",
+      "timestamp": "2026-04-12T14:05:02.000Z",
+      "durationMs": 62000,
+      "badges": [
+        { "text": "RSS +18%", "tone": "warning", "icon": "alert", "tooltip": "Non-blocking benchmark warning: steady-state heap drift observed" }
+      ],
+      "detail": {
+        "kicker": "SYNTHETIC BENCHMARK",
+        "heading": "60s Steady-State Load Benchmark",
+        "statusLabel": "PASS WITH WARNING",
+        "callout": {
+          "title": "Early Signal Missed by Non-Blocking Gate",
+          "status": "Warning",
+          "tone": "warning",
+          "body": "Synthetic benchmark used fixed backend IPs (zero pod churn), so leaked gRPC channels only showed up as mild +18% RSS drift rather than descriptor exhaustion."
+        }
+      }
+    },
+    {
+      "id": "cd-05",
+      "from": "ci",
+      "to": "registry",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "Push & Cosign OCI Image v3.12.0",
+      "summary": "sha256:7c41b8e0...9a22 · SBOM attached",
+      "timestamp": "2026-04-12T14:06:10.000Z",
+      "durationMs": 14800,
+      "badges": [
+        { "text": "Signed", "tone": "success", "icon": "check" }
+      ]
+    },
+    {
+      "id": "cd-06",
+      "from": "ci",
+      "to": "cluster",
+      "kind": "call",
+      "display": "card",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "Argo Rollout · Shift 10% Traffic to v3.12.0",
+      "summary": "3 canary pods ready · Prometheus AnalysisRun started",
+      "timestamp": "2026-04-12T14:06:30.000Z",
+      "durationMs": 19500,
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "CI Runner → Cluster",
+        "body": "Promoted edge-router v3.12.0 to 10% production canary weight (3 pods in eu-west-1)."
+      }
+    },
+    {
+      "id": "cd-07",
+      "from": "cluster",
+      "to": "cluster",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "error",
+      "label": "SLO Probe #1 (10% Canary · 60s window)",
+      "summary": "FAIL · HTTP 503 rate 3.94% (> 1.0%) · p99 512 ms",
+      "timestamp": "2026-04-12T14:07:50.000Z",
+      "durationMs": 480,
+      "badges": [
+        { "text": "503: 3.94%", "tone": "error", "icon": "alert" }
+      ],
+      "detail": {
+        "kicker": "ANALYSIS RUN · PROBE 1 / 2",
+        "heading": "Prometheus Canary SLO Measurement #1",
+        "statusLabel": "FAILED",
+        "io": {
+          "outputLabel": "SLO Probe Result",
+          "output": {
+            "success": false,
+            "status": "failed",
+            "probe": 1,
+            "canaryWeightPct": 10,
+            "metrics": {
+              "http_503_rate_pct": 3.94,
+              "slo_max_503_pct": 1.0,
+              "p99_latency_ms": 512,
+              "slo_max_p99_ms": 250,
+              "open_fds_avg": 3890
+            },
+            "error": {
+              "code": "CANARY_SLO_VIOLATION",
+              "message": "Canary error rate (3.94%) and p99 latency (512ms) breached promotion thresholds"
+            }
+          },
+          "highlights": [
+            {
+              "path": "metrics.http_503_rate_pct",
+              "value": 3.94,
+              "message": "3.9x above 1.0% error-rate gate"
+            },
+            {
+              "path": "metrics.p99_latency_ms",
+              "value": 512,
+              "message": "2.0x above 250 ms latency ceiling"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cd-08",
+      "from": "cluster",
+      "to": "cluster",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "error",
+      "label": "SLO Probe #2 (10% Canary · Consecutive Breach)",
+      "summary": "FAIL · HTTP 503 rate 4.82% · p99 640 ms · FDs near ulimit",
+      "timestamp": "2026-04-12T14:08:50.000Z",
+      "durationMs": 510,
+      "badges": [
+        { "text": "503: 4.82%", "tone": "error", "icon": "alert" },
+        { "text": "2/2 Breach", "tone": "error", "icon": "alert", "tooltip": "Consecutive failure threshold reached; triggers automatic abort" }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Cluster (Argo Rollouts)",
+        "body": "SLO Probe #2 breached again: HTTP 503 rate rose to 4.82% and p99 latency hit 640 ms. Triggering automated rollback."
+      },
+      "detail": {
+        "kicker": "ANALYSIS RUN · PROBE 2 / 2",
+        "heading": "Prometheus Canary SLO Measurement #2",
+        "statusLabel": "ABORT THRESHOLD REACHED",
+        "io": {
+          "outputLabel": "SLO Probe Result",
+          "output": {
+            "success": false,
+            "status": "failed",
+            "probe": 2,
+            "canaryWeightPct": 10,
+            "metrics": {
+              "http_503_rate_pct": 4.82,
+              "p99_latency_ms": 640,
+              "open_fds_avg": 4088,
+              "ulimit_nofile": 4096
+            },
+            "error": {
+              "code": "CANARY_SLO_VIOLATION",
+              "message": "Consecutive SLO breach (2/2): EMFILE file descriptor exhaustion on canary pods"
+            }
+          },
+          "highlights": [
+            {
+              "path": "metrics.http_503_rate_pct",
+              "value": 4.82,
+              "reason": true,
+              "message": "Exceeded 1.0% ceiling for 2 consecutive intervals"
+            },
+            {
+              "path": "metrics.open_fds_avg",
+              "value": 4088,
+              "message": "99.8% of container 4096 NOFILE limit saturated by leaked gRPC channels"
+            }
+          ]
+        },
+        "markdown": "## Canary Pod Diagnosis\n- **Root fault**: `LazyChannelPool.evict()` skipped calling `channel.close()` when upstream pod endpoints rotated.\n- **Symptom**: File descriptors climbed from `410` to `4088 / 4096` within 120 seconds under production pod churn, causing `EMFILE` and HTTP 503.\n- **Blast radius**: Contained to `10%` canary weight for `140s`."
+      }
+    },
+    {
+      "id": "cd-09",
+      "from": "cluster",
+      "to": "cluster",
+      "kind": "lifecycle",
+      "display": "card",
+      "style": "default",
+      "status": "warning",
+      "label": "Evaluate Canary Gate → Abort & Rollback",
+      "summary": "2 consecutive SLO failures → shift 100% traffic back to v3.11.9",
+      "timestamp": "2026-04-12T14:08:52.000Z",
+      "durationMs": 120,
+      "detail": {
+        "kicker": "ROLLOUT POLICY",
+        "heading": "Progressive Delivery Decision Tree",
+        "statusLabel": "Abort Triggered",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "GATE",
+            "label": "Consecutive Failure Count >= 2",
+            "text": "Both Probe #1 (3.94% 503) and Probe #2 (4.82% 503) failed error-rate and latency checks."
+          },
+          {
+            "kind": "switch",
+            "badge": "ACTION",
+            "label": "Shift Ingress Weight → 0% Canary / 100% Stable",
+            "text": "Route all production traffic back to ReplicaSet edge-router-v3.11.9 immediately."
+          },
+          {
+            "kind": "action",
+            "badge": "CLEANUP",
+            "label": "Capture Heap/FD Profile & Scale Down Canary",
+            "text": "Snapshot pprof goroutine + FD dump from 1 canary pod before scaling canary ReplicaSet to 0."
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd-10",
+      "from": "cluster",
+      "to": "cluster",
+      "kind": "termination",
+      "display": "card",
+      "style": "emphasis",
+      "status": "error",
+      "label": "Rollout Aborted · Stable v3.11.9 Restored (100%)",
+      "summary": "Completed in 18.2s · production error rate back to 0.04%",
+      "timestamp": "2026-04-12T14:09:10.200Z",
+      "durationMs": 18200,
+      "badges": [
+        { "text": "Restored 18.2s", "tone": "success", "icon": "check" }
+      ],
+      "detail": {
+        "kicker": "AUTOMATED ROLLBACK",
+        "heading": "Canary v3.12.0 Aborted & Reverted to v3.11.9",
+        "statusLabel": "Rolled Back",
+        "termination": {
+          "title": "Canary Promotion Halted Automatically",
+          "reason": "Two consecutive Prometheus SLO probes failed due to EMFILE file descriptor exhaustion (4088/4096 FDs). Traffic shifted back to stable v3.11.9 in 18.2s.",
+          "rawCode": "ARGO_ROLLOUT_DEGRADED_ABORT"
+        },
+        "fields": [
+          { "label": "Active Stable Revision", "value": "edge-router v3.11.9 (100%)" },
+          { "label": "Canary Pods Remaining", "value": "0 (scaled down after pprof dump)" },
+          { "label": "Post-Rollback 503 Rate", "value": "0.04% (nominal)", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "cd-11",
+      "from": "cluster",
+      "to": "ci",
+      "kind": "message",
+      "display": "card",
+      "style": "dashed",
+      "status": "error",
+      "label": "Report Rollout Status: DEGRADED (Rolled Back)",
+      "summary": "Attached pprof FD snapshot & SLO probe reports",
+      "timestamp": "2026-04-12T14:09:14.000Z",
+      "durationMs": 180
+    },
+    {
+      "id": "cd-12",
+      "from": "ci",
+      "to": "dev",
+      "kind": "message",
+      "display": "inline",
+      "style": "emphasis",
+      "status": "warning",
+      "label": "Deployment pipe-89241 (v3.12.0 / a93d4e1f) was automatically rolled back to v3.11.9 after 10% canary breached HTTP 503 (4.82%) and p99 latency (640 ms) SLOs. Attached FD snapshot shows leaked gRPC channels on endpoint churn.",
+      "timestamp": "2026-04-12T14:09:16.500Z",
+      "durationMs": 320,
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "CI Runner → Developer",
+        "body": "Deployment pipe-89241 rolled back automatically to v3.11.9 after canary SLO breach (4.82% 503, 640 ms p99). FD snapshot attached."
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss-cd-1",
+      "kind": "error",
+      "source": "CanarySLOProbe",
+      "actor": "Cluster",
+      "message": "CANARY_SLO_VIOLATION: HTTP 503 rate exceeded 1.0% gate",
+      "eventId": "cd-07",
+      "timestamp": "2026-04-12T14:07:50.000Z",
+      "durationMs": 480
+    },
+    {
+      "id": "iss-cd-2",
+      "kind": "error",
+      "source": "CanarySLOProbe",
+      "actor": "Cluster",
+      "message": "CANARY_SLO_VIOLATION: HTTP 503 rate exceeded 1.0% gate",
+      "eventId": "cd-08",
+      "timestamp": "2026-04-12T14:08:50.000Z",
+      "durationMs": 510
+    },
+    {
+      "id": "iss-cd-3",
+      "kind": "warning",
+      "source": "SyntheticBench",
+      "actor": "Test Suite",
+      "message": "Steady-state RSS grew +18% over 60s benchmark without blocking release",
+      "eventId": "cd-04",
+      "timestamp": "2026-04-12T14:05:02.000Z",
+      "durationMs": 62000
+    }
+  ]
+}

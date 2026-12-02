@@ -1,0 +1,714 @@
+{
+  "$schema": "../schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "Checkout Timeout & Payment Retry Storm",
+    "subtitle": "Postmortem trace for distributed checkout request during peak flash-sale traffic",
+    "locale": "en",
+    "theme": "auto",
+    "generatedAt": "2026-03-14T18:42:15.000Z",
+    "source": "OpenTelemetry Collector (prod-us-east-1)",
+    "tags": ["postmortem", "checkout", "retry-storm", "circuit-breaker", "p1"]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "Trace ID",
+        "value": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "href": "https://observability.example.com/traces/4bf92f3577b34da6a3ce929d0e0e4736",
+        "copyable": true,
+        "relatedHref": "https://observability.example.com/logs?trace=4bf92f3577b34da6a3ce929d0e0e4736",
+        "relatedLabel": "Logs"
+      },
+      {
+        "label": "Order ID",
+        "value": "ord_98472104",
+        "copyable": true
+      },
+      {
+        "label": "Release",
+        "value": "checkout-api@v2.18.4",
+        "href": "https://github.com/acme-platform/checkout-api/releases/tag/v2.18.4",
+        "copyable": true
+      }
+    ],
+    "links": [
+      {
+        "label": "Distributed Trace",
+        "href": "https://observability.example.com/traces/4bf92f3577b34da6a3ce929d0e0e4736",
+        "icon": "trace"
+      },
+      {
+        "label": "Incident Runbook",
+        "href": "https://runbooks.example.com/payments/circuit-breaker-open",
+        "icon": "docs"
+      },
+      {
+        "label": "Alert #4182",
+        "href": "https://alerts.example.com/incidents/4182",
+        "icon": "alert"
+      }
+    ],
+    "verdict": {
+      "label": "Aborted · Circuit Breaker Open",
+      "category": "Upstream Timeout Cascade",
+      "status": "Compensated",
+      "tone": "error",
+      "code": "PAYMENT_UPSTREAM_TIMEOUT",
+      "summary": "Payment Gateway p99 latency spiked above the 5,000 ms RPC deadline during flash-sale load. Aggressive synchronous retries amplified connection pool saturation, tripping the payment circuit breaker. Order Service compensated by releasing reserved inventory and returning HTTP 503 with Retry-After."
+    }
+  },
+  "metrics": [
+    {
+      "label": "End-to-End Latency",
+      "value": "11.42",
+      "unit": "s",
+      "tooltip": "Total wall-clock time from API Gateway ingress to HTTP 503 response",
+      "tone": "error"
+    },
+    {
+      "label": "Payment Attempts",
+      "value": 2,
+      "unit": "calls",
+      "tooltip": "1 initial timeout + 1 synchronous retry rejected by open circuit breaker",
+      "tone": "warning"
+    },
+    {
+      "label": "Pool Queue Delay",
+      "value": 1840,
+      "unit": "ms",
+      "tooltip": "Time spent waiting for an idle HTTP/2 stream in Payment client pool",
+      "tone": "warning"
+    },
+    {
+      "label": "Inventory State",
+      "value": "Released",
+      "tooltip": "Saga compensation cleanly released SKU-4410 stock lock",
+      "tone": "success"
+    }
+  ],
+  "participants": [
+    {
+      "id": "gateway",
+      "label": "API Gateway",
+      "sublabel": "envoy-edge-04",
+      "color": "#2563eb",
+      "description": "Edge Envoy proxy enforcing TLS termination, rate limiting, and global 15s request deadline."
+    },
+    {
+      "id": "order",
+      "label": "Order Service",
+      "sublabel": "checkout-api v2.18.4",
+      "color": "#0891b2",
+      "description": "Orchestrates checkout saga: validates cart, reserves inventory, authorizes payment, and compensates on failure."
+    },
+    {
+      "id": "inventory",
+      "label": "Inventory",
+      "sublabel": "stock-ledger-grpc",
+      "color": "#059669",
+      "description": "Distributed stock reservation ledger backed by PostgreSQL advisory locks with 120s TTL."
+    },
+    {
+      "id": "payment",
+      "label": "Payment",
+      "sublabel": "pay-connector-v3",
+      "color": "#d97706",
+      "description": "Payment processor adapter with idempotency keys, connection pool (max 64), and resilience circuit breaker."
+    },
+    {
+      "id": "bus",
+      "label": "Event Bus",
+      "sublabel": "kafka-orders-prod",
+      "color": "#7c3aed",
+      "description": "Asynchronous event stream broadcasting domain state transitions for analytics, billing, and notifications."
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg-ingress",
+      "label": "Phase 1 · Ingress & Stock Reservation",
+      "owner": "order",
+      "fromEventId": "ev-01",
+      "toEventId": "ev-04",
+      "tone": "info",
+      "links": [
+        {
+          "label": "Ingress Span",
+          "href": "https://observability.example.com/traces/4bf92f3577b34da6a3ce929d0e0e4736#span-ingress",
+          "title": "Open edge span in trace viewer"
+        }
+      ]
+    },
+    {
+      "id": "seg-payment-retry",
+      "label": "Phase 2 · Payment Timeout & Retry Storm",
+      "owner": "payment",
+      "eventIds": ["ev-05", "ev-06", "ev-07", "ev-08"],
+      "tone": "error",
+      "links": [
+        {
+          "label": "Pool Metrics",
+          "href": "https://observability.example.com/dashboards/payment-pool?from=1773513720000",
+          "title": "Inspect connection pool exhaustion"
+        },
+        {
+          "label": "Breaker Policy",
+          "href": "https://runbooks.example.com/payments/circuit-breaker-open",
+          "title": "View circuit breaker thresholds"
+        }
+      ]
+    },
+    {
+      "id": "seg-compensation",
+      "label": "Phase 3 · Saga Compensation & Abort",
+      "owner": "order",
+      "fromEventId": "ev-09",
+      "toEventId": "ev-12",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "Compensation Audit",
+          "href": "https://observability.example.com/logs?order=ord_98472104&stage=compensate",
+          "title": "View stock release audit log"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "ev-01",
+      "from": "gateway",
+      "to": "gateway",
+      "kind": "lifecycle",
+      "display": "dot",
+      "status": "ok",
+      "label": "POST /v2/checkout accepted (client deadline 15s)",
+      "timestamp": "2026-03-14T18:42:03.100Z",
+      "durationMs": 4,
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "API Gateway",
+        "body": "Accepted POST /v2/checkout for cart_77192 (idempotency key idem_01J9X4K8). Rate limit bucket 412/500."
+      },
+      "detail": {
+        "kicker": "EDGE INGRESS",
+        "heading": "API Gateway Request Admission",
+        "statusLabel": "200 · Admitted",
+        "fields": [
+          { "label": "Route", "value": "POST /v2/checkout" },
+          { "label": "Idempotency Key", "value": "idem_01J9X4K8" },
+          { "label": "Client Region", "value": "us-east-1" },
+          { "label": "Downstream Timeout", "value": "15,000 ms" }
+        ]
+      }
+    },
+    {
+      "id": "ev-02",
+      "from": "gateway",
+      "to": "order",
+      "kind": "message",
+      "display": "inline",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "Forward checkout request for 2x SKU-4410 ($258.00 USD) with promo FLASH20 and idempotency key idem_01J9X4K8",
+      "timestamp": "2026-03-14T18:42:03.112Z",
+      "durationMs": 18,
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "API Gateway",
+        "body": "Forwarded authenticated checkout request for order ord_98472104: 2x SKU-4410 ($258.00 USD, promo FLASH20)."
+      },
+      "detail": {
+        "kicker": "HTTP/2 FORWARD",
+        "heading": "Gateway → Order Service Request",
+        "statusLabel": "Routed",
+        "quote": {
+          "label": "X-Request-Context",
+          "text": "campaign=spring-flash-sale; tier=standard; retry_budget_remaining=0.14"
+        },
+        "io": {
+          "inputLabel": "Checkout Payload",
+          "input": {
+            "orderId": "ord_98472104",
+            "currency": "USD",
+            "amountCents": 25800,
+            "items": [{ "sku": "SKU-4410", "quantity": 2, "unitPriceCents": 12900 }],
+            "paymentMethodToken": "pm_tok_redacted_9f2a",
+            "idempotencyKey": "idem_01J9X4K8"
+          }
+        }
+      }
+    },
+    {
+      "id": "ev-03",
+      "from": "order",
+      "to": "inventory",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "ReserveStock(SKU-4410 × 2)",
+      "summary": "Lock acquired · res_881204 (TTL 120s)",
+      "timestamp": "2026-03-14T18:42:03.145Z",
+      "durationMs": 62,
+      "badges": [
+        { "text": "Within SLO", "tone": "success", "icon": "check", "tooltip": "Completed under 150 ms SLO threshold" }
+      ],
+      "detail": {
+        "kicker": "gRPC CALL",
+        "heading": "inventory.v1.StockService/ReserveStock",
+        "statusLabel": "OK",
+        "description": "Acquires a short-lived transactional reservation row with optimistic version check to prevent overselling during concurrent checkout bursts.",
+        "fields": [
+          { "label": "Reservation ID", "value": "res_881204" },
+          { "label": "Warehouse", "value": "wh-east-02" },
+          { "label": "Lock TTL", "value": "120 s" },
+          { "label": "Remaining Available", "value": "17 units" }
+        ],
+        "io": {
+          "inputLabel": "gRPC Request",
+          "outputLabel": "gRPC Response",
+          "input": {
+            "orderId": "ord_98472104",
+            "warehouseId": "wh-east-02",
+            "lines": [{ "sku": "SKU-4410", "qty": 2 }],
+            "ttlSeconds": 120
+          },
+          "output": {
+            "success": true,
+            "reservationId": "res_881204",
+            "expiresAt": "2026-03-14T18:44:03.207Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "ev-04",
+      "from": "order",
+      "to": "bus",
+      "kind": "message",
+      "display": "card",
+      "style": "dashed",
+      "status": "ok",
+      "label": "Publish order.reserved",
+      "summary": "partition 11 · offset 9048112",
+      "timestamp": "2026-03-14T18:42:03.215Z",
+      "durationMs": 9,
+      "detail": {
+        "kicker": "KAFKA EVENT",
+        "heading": "orders.lifecycle · order.reserved",
+        "statusLabel": "Ack=all",
+        "raw": {
+          "label": "CloudEvent Envelope",
+          "content": {
+            "specversion": "1.0",
+            "type": "com.acme.orders.reserved",
+            "source": "/checkout-api/us-east-1",
+            "id": "evt_01J9X4K92B",
+            "time": "2026-03-14T18:42:03.215Z",
+            "data": { "orderId": "ord_98472104", "reservationId": "res_881204" }
+          }
+        }
+      }
+    },
+    {
+      "id": "ev-05",
+      "from": "order",
+      "to": "payment",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "error",
+      "label": "AuthorizeCharge ($258.00) · Attempt 1",
+      "summary": "DEADLINE_EXCEEDED after 5,000 ms (queued 1,840 ms)",
+      "timestamp": "2026-03-14T18:42:03.240Z",
+      "durationMs": 5004,
+      "badges": [
+        { "text": "Queued 1.84s", "tone": "warning", "icon": "clock", "tooltip": "Blocked waiting for payment HTTP/2 connection pool slot" },
+        { "text": "504 Timeout", "tone": "error", "icon": "alert", "tooltip": "Exceeded 5,000 ms RPC deadline" }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "Order Service → Payment",
+        "body": "Attempt 1 AuthorizeCharge($258.00) timed out at 5,004 ms after queuing 1,840 ms for an upstream connection slot."
+      },
+      "detail": {
+        "kicker": "PAYMENT RPC · ATTEMPT 1",
+        "heading": "payment.v3.ChargeService/AuthorizeCharge",
+        "statusLabel": "DEADLINE_EXCEEDED",
+        "description": "Synchronous card authorization call to external acquirer via pay-connector-v3. Uses idempotency key idem_01J9X4K8 to make retries safe, but shares a fixed 64-slot upstream pool.",
+        "fields": [
+          { "label": "Pool Saturation", "value": "64 / 64 active (119 queued)" },
+          { "label": "Queue Wait", "value": "1,840 ms" },
+          { "label": "Upstream Elapsed", "value": "3,164 ms (cancelled)" },
+          { "label": "Error Code", "value": "UPSTREAM_DEADLINE_EXCEEDED" }
+        ],
+        "io": {
+          "inputLabel": "Authorize Request",
+          "outputLabel": "Connector Error Envelope",
+          "input": {
+            "orderId": "ord_98472104",
+            "idempotencyKey": "idem_01J9X4K8",
+            "amountCents": 25800,
+            "currency": "USD",
+            "timeoutMs": 5000,
+            "attempt": 1
+          },
+          "output": {
+            "success": false,
+            "status": "timeout",
+            "error": {
+              "code": "UPSTREAM_DEADLINE_EXCEEDED",
+              "message": "Acquirer gateway timed out (5s budget, 1840ms in queue)",
+              "retryable": true
+            },
+            "telemetry": {
+              "poolActive": 64,
+              "poolQueued": 119,
+              "queueWaitMs": 1840
+            }
+          },
+          "highlights": [
+            {
+              "path": "error.code",
+              "value": "UPSTREAM_DEADLINE_EXCEEDED",
+              "message": "RPC deadline exhausted before acquirer response"
+            },
+            {
+              "path": "telemetry.queueWaitMs",
+              "value": 1840,
+              "message": "36.8% of total RPC timeout budget lost in local pool queue"
+            }
+          ]
+        },
+        "callout": {
+          "title": "Root Cause · Synchronous Retry Amplification",
+          "status": "High Severity",
+          "tone": "error",
+          "body": "Because client-side timeout (5s) included local pool queue time (1.84s), each slow response caused immediate retries that pushed queue depth from 24 to 119 in under 6 seconds."
+        },
+        "links": [
+          {
+            "label": "Payment Span Detail",
+            "href": "https://observability.example.com/traces/4bf92f3577b34da6a3ce929d0e0e4736#span-pay-1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev-06",
+      "from": "order",
+      "to": "order",
+      "kind": "lifecycle",
+      "display": "card",
+      "style": "default",
+      "status": "warning",
+      "label": "Evaluate Retry Policy (backoff 600 ms)",
+      "summary": "Retry budget 14% · jittered backoff scheduled",
+      "timestamp": "2026-03-14T18:42:08.250Z",
+      "durationMs": 602,
+      "badges": [
+        { "text": "Retry #1", "tone": "warning", "icon": "retry", "tooltip": "Triggered by retryable=true error flag" }
+      ],
+      "detail": {
+        "kicker": "RESILIENCE POLICY",
+        "heading": "Checkout Payment Retry Decision Tree",
+        "statusLabel": "Retry Scheduled",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "CHECK",
+            "label": "Error Classification",
+            "text": "Verify upstream error is marked retryable and idempotency key is present.",
+            "meta": "retryable=true · key=idem_01J9X4K8"
+          },
+          {
+            "kind": "branch",
+            "badge": "MATCH",
+            "label": "Attempt < MaxRetries (1 < 3)",
+            "text": "Remaining client deadline is 9,840 ms (> 5,000 ms floor); retry permitted.",
+            "items": [
+              { "label": "Base Backoff", "value": "500 ms" },
+              { "label": "Jitter Applied", "value": "+102 ms" }
+            ]
+          },
+          {
+            "kind": "action",
+            "badge": "EXEC",
+            "label": "Dispatch Attempt 2",
+            "text": "Re-issue AuthorizeCharge with identical idempotency key after 602 ms delay."
+          },
+          {
+            "kind": "note",
+            "badge": "POSTMORTEM",
+            "label": "Missing Adaptive Token Bucket",
+            "text": "Global retry budget stayed above the 10% cutoff because budget window was averaged over 5 minutes instead of 10 seconds."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev-07",
+      "from": "order",
+      "to": "payment",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "error",
+      "label": "AuthorizeCharge ($258.00) · Attempt 2",
+      "summary": "Rejected fast · CIRCUIT_BREAKER_OPEN (5,001 ms wait on half-open probe)",
+      "timestamp": "2026-03-14T18:42:08.860Z",
+      "durationMs": 5008,
+      "badges": [
+        { "text": "Breaker Open", "tone": "error", "icon": "alert", "tooltip": "Failure rate 68% exceeded 50% threshold over 20s window" },
+        { "text": "Retry #1", "tone": "warning", "icon": "retry" }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "Order Service → Payment",
+        "body": "Attempt 2 failed with CIRCUIT_BREAKER_OPEN after the half-open probe also exceeded 5,000 ms."
+      },
+      "detail": {
+        "kicker": "PAYMENT RPC · ATTEMPT 2",
+        "heading": "payment.v3.ChargeService/AuthorizeCharge (Retry 1)",
+        "statusLabel": "CIRCUIT_BREAKER_OPEN",
+        "io": {
+          "inputLabel": "Retry Request",
+          "outputLabel": "Breaker Rejection",
+          "input": {
+            "orderId": "ord_98472104",
+            "idempotencyKey": "idem_01J9X4K8",
+            "amountCents": 25800,
+            "attempt": 2
+          },
+          "output": {
+            "success": false,
+            "status": "error",
+            "error": {
+              "code": "CIRCUIT_BREAKER_OPEN",
+              "message": "Payment circuit breaker tripped: 68.4% failure rate in trailing 20s window",
+              "retryable": false,
+              "cooldownSeconds": 30
+            }
+          },
+          "highlights": [
+            {
+              "path": "error.code",
+              "value": "CIRCUIT_BREAKER_OPEN",
+              "reason": true,
+              "message": "Fast-fail protection engaged to shed load"
+            },
+            {
+              "path": "error.retryable",
+              "value": false,
+              "message": "Halts further synchronous retries for this request"
+            }
+          ]
+        },
+        "markdown": "## Breaker Telemetry Snapshot\n- **Sliding window**: `20s` (minimum 40 calls)\n- **Observed failure rate**: **68.4%** (threshold: `50.0%`)\n- **Open state duration**: `30s` before next half-open probe\n\n### Remediation Action\n1. Shorten retry budget window to `10s`.\n2. Exclude pool queue wait from acquirer timeout by setting dedicated `acquireTimeoutMs: 400`."
+      }
+    },
+    {
+      "id": "ev-08",
+      "from": "payment",
+      "to": "bus",
+      "kind": "message",
+      "display": "dot",
+      "style": "dashed",
+      "status": "warning",
+      "label": "Emit payment.breaker.opened (cooldown 30s)",
+      "timestamp": "2026-03-14T18:42:13.880Z",
+      "durationMs": 6,
+      "detail": {
+        "kicker": "ALERT TELEMETRY",
+        "heading": "Circuit Breaker State Transition",
+        "statusLabel": "CLOSED → OPEN",
+        "fields": [
+          { "label": "Breaker Name", "value": "acquirer-us-primary" },
+          { "label": "Failure Ratio", "value": "68.4% (91 / 133 calls)" },
+          { "label": "Cooldown", "value": "30 seconds", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "ev-09",
+      "from": "order",
+      "to": "inventory",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "ReleaseStock(res_881204)",
+      "summary": "Compensating release succeeded · 2 units restored",
+      "timestamp": "2026-03-14T18:42:13.910Z",
+      "durationMs": 44,
+      "badges": [
+        { "text": "Compensated", "tone": "success", "icon": "check" }
+      ],
+      "detail": {
+        "kicker": "SAGA COMPENSATION",
+        "heading": "inventory.v1.StockService/ReleaseStock",
+        "statusLabel": "OK · Released",
+        "io": {
+          "inputLabel": "Release Request",
+          "outputLabel": "Release Response",
+          "input": {
+            "reservationId": "res_881204",
+            "orderId": "ord_98472104",
+            "reason": "PAYMENT_CIRCUIT_OPEN"
+          },
+          "output": {
+            "success": true,
+            "releasedUnits": 2,
+            "sku": "SKU-4410"
+          }
+        }
+      }
+    },
+    {
+      "id": "ev-10",
+      "from": "order",
+      "to": "bus",
+      "kind": "message",
+      "display": "card",
+      "style": "dashed",
+      "status": "warning",
+      "label": "Publish order.checkout.failed",
+      "summary": "reason=CIRCUIT_BREAKER_OPEN · compensated=true",
+      "timestamp": "2026-03-14T18:42:13.970Z",
+      "durationMs": 11,
+      "detail": {
+        "kicker": "KAFKA EVENT",
+        "heading": "orders.lifecycle · order.checkout.failed",
+        "statusLabel": "Published",
+        "raw": {
+          "label": "Event Payload",
+          "content": {
+            "orderId": "ord_98472104",
+            "outcome": "FAILED_COMPENSATED",
+            "failureCode": "CIRCUIT_BREAKER_OPEN",
+            "attempts": 2,
+            "elapsedMs": 10870
+          }
+        }
+      }
+    },
+    {
+      "id": "ev-11",
+      "from": "order",
+      "to": "order",
+      "kind": "termination",
+      "display": "card",
+      "style": "emphasis",
+      "status": "error",
+      "label": "Abort Checkout Saga (503 Service Unavailable)",
+      "summary": "Inventory released · Retry-After: 30s",
+      "timestamp": "2026-03-14T18:42:14.010Z",
+      "durationMs": 2,
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Order Service",
+        "body": "Checkout saga aborted after payment circuit breaker opened. Stock reservation res_881204 released cleanly."
+      },
+      "detail": {
+        "kicker": "SAGA TERMINATION",
+        "heading": "Checkout Aborted with Clean Compensation",
+        "statusLabel": "Aborted",
+        "termination": {
+          "title": "Payment Authorization Unreachable",
+          "reason": "Stopped checkout execution after payment circuit breaker opened (68.4% failure rate). Reserved stock was released synchronously to avoid phantom inventory locks.",
+          "rawCode": "ERR_CHECKOUT_PAYMENT_BREAKER_OPEN"
+        },
+        "fields": [
+          { "label": "HTTP Status Returned", "value": "503 Service Unavailable" },
+          { "label": "Retry-After Header", "value": "30 s" },
+          { "label": "Data Integrity", "value": "Zero orphaned stock locks; zero double charges", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "ev-12",
+      "from": "order",
+      "to": "gateway",
+      "kind": "message",
+      "display": "card",
+      "style": "default",
+      "status": "error",
+      "label": "HTTP 503 Service Unavailable",
+      "summary": "Retry-After: 30 · code=PAYMENT_TEMPORARILY_UNAVAILABLE",
+      "timestamp": "2026-03-14T18:42:14.520Z",
+      "durationMs": 5,
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "API Gateway",
+        "body": "Returned HTTP 503 Service Unavailable to client with Retry-After: 30 and trace ID 4bf92f3577b34da6a3ce929d0e0e4736."
+      },
+      "detail": {
+        "kicker": "EDGE RESPONSE",
+        "heading": "HTTP 503 Returned to Caller",
+        "statusLabel": "503",
+        "io": {
+          "outputLabel": "HTTP Response Body",
+          "output": {
+            "error": {
+              "code": "PAYMENT_TEMPORARILY_UNAVAILABLE",
+              "message": "Payment processing is temporarily overloaded. Please retry in 30 seconds.",
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss-queue",
+      "kind": "inefficiency",
+      "source": "pay-connector-v3",
+      "actor": "Payment",
+      "message": "Connection pool queue wait consumed 1,840 ms (36.8%) of RPC deadline",
+      "eventId": "ev-05",
+      "timestamp": "2026-03-14T18:42:03.240Z",
+      "durationMs": 1840,
+      "detail": "Set acquireTimeoutMs=400 and enable adaptive concurrency limiting to prevent timeout amplification."
+    },
+    {
+      "id": "iss-timeout-1",
+      "kind": "error",
+      "source": "AuthorizeCharge",
+      "actor": "Payment",
+      "message": "UPSTREAM_DEADLINE_EXCEEDED: Acquirer gateway exceeded 5,000 ms budget",
+      "eventId": "ev-05",
+      "timestamp": "2026-03-14T18:42:03.240Z",
+      "durationMs": 5004
+    },
+    {
+      "id": "iss-breaker-open",
+      "kind": "error",
+      "source": "AuthorizeCharge",
+      "actor": "Payment",
+      "message": "CIRCUIT_BREAKER_OPEN: Failure rate 68.4% exceeded 50% threshold",
+      "eventId": "ev-07",
+      "timestamp": "2026-03-14T18:42:08.860Z",
+      "durationMs": 5008
+    },
+    {
+      "id": "iss-retry-window",
+      "kind": "warning",
+      "source": "RetryPolicy",
+      "actor": "Order Service",
+      "message": "Retry budget averaged over 5m window failed to throttle short burst",
+      "eventId": "ev-06",
+      "timestamp": "2026-03-14T18:42:08.250Z",
+      "durationMs": 602
+    }
+  ]
+}

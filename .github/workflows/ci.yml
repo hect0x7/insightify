@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} · Node ${{ matrix.node-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Validate and compile all example specs
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/insightify-ci-out"
+          for spec in examples/*.json; do
+            echo "Validating $spec..."
+            node dist/cli.js validate "$spec"
+            name=$(basename "$spec" .json)
+            node dist/cli.js render "$spec" -o "${RUNNER_TEMP}/insightify-ci-out/${name}.html"
+            test -s "${RUNNER_TEMP}/insightify-ci-out/${name}.html"
+          done
+
+      - name: Verify npm pack tarball contents
+        shell: bash
+        run: |
+          npm pack --dry-run --json > "${RUNNER_TEMP}/pack.json"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const pack = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/pack.json", "utf8"))[0];
+            const paths = new Set(pack.files.map((f) => f.path));
+            const required = [
+              "dist/index.js",
+              "dist/cli.js",
+              "schemas/sequence.schema.json",
+              "examples/microservices-incident.json",
+              "examples/multi-agent-workflow.json",
+              "examples/oauth-webhook-flow.json",
+              "examples/cicd-pipeline-failure.json",
+              "examples/cache-fallback-zh.json",
+              "SKILL.md",
+              "README.md",
+              "README.zh-CN.md",
+              "LICENSE"
+            ];
+            for (const req of required) {
+              if (!paths.has(req)) throw new Error("Missing required file in tarball: " + req);
+            }
+            for (const p of paths) {
+              if (p.startsWith("assets/") || p.startsWith("tests/") || p.startsWith("playground/") || p.endsWith(".map")) {
+                throw new Error("Unexpected file in tarball: " + p);
+              }
+            }
+            console.log(`npm pack verified: ${pack.name}@${pack.version} (${pack.files.length} files, ${pack.size} bytes)`);
+          '

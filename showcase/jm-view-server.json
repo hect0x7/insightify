@@ -1,0 +1,1454 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hect0x7/insightify/main/schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "jm-view-server 移动端阅读、安全门禁与跨设备进度同步全链路",
+    "subtitle": "基于 v0.3.13 真实源码：Origin/Host 校验 → 目录索引与 Gzip 渲染 → 缩略图缓存降级与流式重试 → 乐观锁 409 冲突收敛",
+    "locale": "zh",
+    "theme": "auto",
+    "generatedAt": "2026-04-12T10:15:10.000Z",
+    "source": "hect0x7/jm-view-server (master · v0.3.13)",
+    "tags": [
+      "Flask",
+      "CWE-346",
+      "LRU Cache",
+      "ReadableStream",
+      "Optimistic Lock"
+    ]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "仓库版本",
+        "value": "jm-view-server v0.3.13",
+        "href": "https://github.com/hect0x7/jm-view-server",
+        "copyable": true,
+        "relatedHref": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/__init__.py",
+        "relatedLabel": "查看版本定义"
+      },
+      {
+        "label": "示例图集",
+        "value": "/library/album_422866",
+        "copyable": true
+      },
+      {
+        "label": "服务端访问域",
+        "value": "library.local:8080",
+        "copyable": true
+      },
+      {
+        "label": "同步终态版本",
+        "value": "revision 14",
+        "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/sync.py#L229-L262",
+        "copyable": true,
+        "relatedHref": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/sync.py#L58-L66",
+        "relatedLabel": "查看同步路由"
+      }
+    ],
+    "links": [
+      {
+        "label": "GitHub 仓库",
+        "href": "https://github.com/hect0x7/jm-view-server",
+        "icon": "repo"
+      },
+      {
+        "label": "app.py 安全门禁",
+        "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L194-L228",
+        "icon": "alert"
+      },
+      {
+        "label": "image-loader.js",
+        "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/image-loader.js#L79-L150",
+        "icon": "trace"
+      },
+      {
+        "label": "sync.py 同步引擎",
+        "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/sync.py#L110-L262",
+        "icon": "docs"
+      }
+    ],
+    "verdict": {
+      "label": "链路结论",
+      "category": "异常自愈并原子收敛",
+      "status": "已恢复 · revision 14",
+      "tone": "success",
+      "code": "RECOVERED_REV_14",
+      "summary": "全链路依次拦截 1 次异常 Host 跨站探针（HTTP 403）、触发 1 次缩略图解码降级回退原图、通过 ReadableStream 字节校验与指数退避修复 1 次图片传输中断（LengthMismatch），并在双端并发写入触发 HTTP 409 冲突后丢弃陈旧 pending、刷新快照并原子提交至 revision 14。"
+    }
+  },
+  "metrics": [
+    {
+      "label": "安全拦截",
+      "value": 1,
+      "unit": "次 HTTP 403",
+      "tooltip": "_validate_request_origin 拦截非白名单 Host 与 cross-site 探针",
+      "tone": "error"
+    },
+    {
+      "label": "缩略图策略",
+      "value": "304 + 降级",
+      "tooltip": "正常图片 LRU 命中返 304；异常图回退 send_from_directory 发送原图",
+      "tone": "warning"
+    },
+    {
+      "label": "原图流式自愈",
+      "value": 1294,
+      "unit": "ms",
+      "tooltip": "LengthMismatch 中断后退避 1s 重试并在 84ms 内完整解码渲染",
+      "tone": "info"
+    },
+    {
+      "label": "冲突收敛",
+      "value": "409 → rev 14",
+      "tooltip": "SyncConflictError 拦截 rev 12 陈旧写入，客户端自动拉取 rev 13 后成功落盘 rev 14",
+      "tone": "success"
+    },
+    {
+      "label": "链路事件数",
+      "value": 17,
+      "unit": "步",
+      "tooltip": "覆盖 5 个核心模块与 4 个完整业务阶段",
+      "tone": "neutral"
+    }
+  ],
+  "participants": [
+    {
+      "id": "browser",
+      "label": "移动端浏览器",
+      "sublabel": "Reader / image-loader.js / sync.js",
+      "color": "#2563eb",
+      "status": "已同步 (rev 14)",
+      "description": "局域网移动端浏览器，负责阅读页展示、ReadableStream 分块下载与解码调度，以及 JmvSync 跨设备状态同步。"
+    },
+    {
+      "id": "guard",
+      "label": "安全门禁与会话层",
+      "sublabel": "JmServer before_request / verify()",
+      "color": "#7c3aed",
+      "status": "拦截 1 次 · 鉴权通过",
+      "description": "Flask 全局请求钩子与会话验证层，负责 Host/Origin/Sec-Fetch-Site 防重绑定校验、IP 白名单、密码 Session 与 HTML Gzip 压缩。"
+    },
+    {
+      "id": "files",
+      "label": "页面与文件索引层",
+      "sublabel": "PageRoutes / FileRoutes / FileManager",
+      "color": "#0891b2",
+      "status": "索引 24 页 · 降级 1 次",
+      "description": "负责目录扫描分组排序、图集自然排序、下一章路径预计算、单图发送与缩略图响应编排。"
+    },
+    {
+      "id": "thumb",
+      "label": "内存缩略图缓存",
+      "sublabel": "InMemoryThumbnailCache (LRU 1000)",
+      "color": "#d97706",
+      "status": "命中 1 · 失败降级 1",
+      "description": "纯内存线程安全 LRU 缓存，优先输出 WebP（失败回退 JPEG），绑定 (norm_path, mtime, width, height) 与 ETag。"
+    },
+    {
+      "id": "sync",
+      "label": "版本化同步引擎",
+      "sublabel": "SyncRoutesMixin / SyncManager",
+      "color": "#059669",
+      "status": "409 冲突 1 · 原子落盘",
+      "description": "管理 sync.json 策略与阅读进度，校验 revision 乐观锁并通过 NamedTemporaryFile + fsync + os.replace 保证落盘原子性。"
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg_guard",
+      "label": "阶段 1 · 来源安全门禁与会话登录",
+      "owner": "guard",
+      "fromEventId": "e1",
+      "toEventId": "e2",
+      "tone": "info",
+      "links": [
+        {
+          "label": "app.py#L194-L228",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L194-L228",
+          "title": "查看 _validate_request_origin 源码"
+        },
+        {
+          "label": "routes/pages.py#L213-L236",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L213-L236",
+          "title": "查看 login 路由源码"
+        }
+      ]
+    },
+    {
+      "id": "seg_browse",
+      "label": "阶段 2 · 目录索引、自然排序与 Gzip HTML 渲染",
+      "owner": "files",
+      "fromEventId": "e3",
+      "toEventId": "e4",
+      "tone": "info",
+      "links": [
+        {
+          "label": "files.py#L180-L210",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/files.py#L180-L210",
+          "title": "查看 FileManager.get_files_data 与 sort_files"
+        },
+        {
+          "label": "app.py#L68-L85",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L68-L85",
+          "title": "查看 finalize_response HTML Gzip 逻辑"
+        }
+      ]
+    },
+    {
+      "id": "seg_media",
+      "label": "阶段 3 · 内存缩略图缓存、异常降级与流式原图重试",
+      "owner": "thumb",
+      "fromEventId": "e5",
+      "toEventId": "e10",
+      "tone": "warning",
+      "links": [
+        {
+          "label": "thumbnail.py#L31-L87",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/thumbnail.py#L31-L87",
+          "title": "查看 InMemoryThumbnailCache.get_thumbnail"
+        },
+        {
+          "label": "image-loader.js#L79-L150",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/image-loader.js#L79-L150",
+          "title": "查看前端流式下载、LengthMismatch 与退避重试"
+        }
+      ]
+    },
+    {
+      "id": "seg_sync",
+      "label": "阶段 4 · 跨设备阅读同步、409 乐观锁冲突与收敛",
+      "owner": "sync",
+      "fromEventId": "e11",
+      "toEventId": "e17",
+      "tone": "error",
+      "links": [
+        {
+          "label": "sync.py#L229-L262",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/sync.py#L229-L262",
+          "title": "查看 SyncManager.patch_state 乐观锁检测"
+        },
+        {
+          "label": "sync.js#L69-L127",
+          "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/sync.js#L69-L127",
+          "title": "查看前端 refresh/flush 冲突处理逻辑"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "e1",
+      "from": "browser",
+      "to": "guard",
+      "kind": "call",
+      "style": "tool",
+      "status": "error",
+      "label": "GET /api/list_files（异常 Host 探针）",
+      "summary": "_validate_request_origin 拒绝外部域名 rebind.example 与 cross-site 请求，直接 abort(403)",
+      "timestamp": "2026-04-12T10:15:00.010Z",
+      "durationMs": 2,
+      "segmentId": "seg_guard",
+      "badges": [
+        {
+          "text": "HTTP 403",
+          "tone": "error",
+          "icon": "alert",
+          "tooltip": "防 DNS Rebinding 与跨站浏览器请求 (CWE-346)"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "安全门禁",
+        "body": "拦截非法 Host=rebind.example 探测 /api/list_files，返回 HTTP 403。"
+      },
+      "detail": {
+        "kicker": "BEFORE_REQUEST · CWE-346",
+        "heading": "DNS Rebinding 与跨站请求来源拦截",
+        "statusLabel": "403 Forbidden",
+        "description": "Flask before_request 钩子 _validate_request_origin 在进入任何业务路由前强制校验 Host、Origin、Sec-Fetch-Site 与 Referer。",
+        "fields": [
+          {
+            "label": "校验函数",
+            "value": "JmServer._validate_request_origin (app.py:194-228)"
+          },
+          {
+            "label": "允许的 Host 白名单",
+            "value": "localhost / *.localhost / *.local / IP 字面量 / JM_ALLOWED_HOSTS"
+          },
+          {
+            "label": "敏感前缀集合",
+            "value": "/api/, /view_file, /open/, /stream, /download_file/, /logout",
+            "wide": true
+          }
+        ],
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "HOST",
+            "label": "Host 头合法性解析",
+            "text": "_parse_host_header(raw_host) 过滤非法字符并拆出 (hostname, port)，再经 _is_allowed_host 判定。",
+            "items": [
+              {
+                "label": "收到 Host",
+                "value": "rebind.example:8080"
+              },
+              {
+                "label": "判定结果",
+                "value": "False（非 localhost / *.local / IP 字面量，且不在 JM_ALLOWED_HOSTS）"
+              }
+            ]
+          },
+          {
+            "kind": "branch",
+            "badge": "BLOCK",
+            "label": "立即中止请求",
+            "text": "调用 flask.abort(403)，避免外部网页借助 DNS 重绑定或跨站脚本枚举本机目录。"
+          }
+        ],
+        "io": {
+          "inputLabel": "被拦截请求头",
+          "outputLabel": "门禁拒绝响应",
+          "input": {
+            "method": "GET",
+            "path": "/api/list_files?path=/library",
+            "headers": {
+              "Host": "rebind.example:8080",
+              "Origin": "https://rebind.example",
+              "Sec-Fetch-Site": "cross-site"
+            }
+          },
+          "output": {
+            "status": "error",
+            "httpStatus": 403,
+            "code": "FORBIDDEN_HOST_OR_ORIGIN",
+            "reason": "Host header 'rebind.example' rejected by _is_allowed_host()"
+          },
+          "highlights": [
+            {
+              "path": "httpStatus",
+              "value": 403,
+              "message": "before_request 中止并返回 HTTP 403"
+            },
+            {
+              "path": "reason",
+              "reason": true,
+              "message": "外部域名未命中本机/局域网或 JM_ALLOWED_HOSTS 白名单"
+            }
+          ]
+        },
+        "callout": {
+          "title": "安全边界说明",
+          "status": "CWE-346 防护生效",
+          "tone": "error",
+          "body": "即使服务监听 0.0.0.0 供局域网设备访问，仅放行 localhost、*.local、IP 字面量及显式配置的 JM_ALLOWED_HOSTS，且对 /api/* 等数据接口额外阻断 Sec-Fetch-Site: cross-site。"
+        },
+        "links": [
+          {
+            "label": "app.py::_is_allowed_host",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L140-L159"
+          },
+          {
+            "label": "app.py::_validate_request_origin",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L194-L228"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e2",
+      "from": "browser",
+      "to": "guard",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "POST /login（局域网同源登录）",
+      "summary": "Host: library.local:8080 通过 *.local 校验，核验密码并写入随机 secret_key 签名的 Session",
+      "timestamp": "2026-04-12T10:15:00.220Z",
+      "durationMs": 14,
+      "segmentId": "seg_guard",
+      "badges": [
+        {
+          "text": "302 → /",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "移动端浏览器",
+        "body": "使用局域网域名 library.local:8080 完成密码登录，建立已鉴权会话。"
+      },
+      "detail": {
+        "kicker": "AUTH · SESSION",
+        "heading": "同源来源校验通过并建立登录会话",
+        "statusLabel": "302 Found",
+        "fields": [
+          {
+            "label": "Host 规则命中",
+            "value": "library.local → hostname.endswith('.local') == True"
+          },
+          {
+            "label": "Origin 同源核对",
+            "value": "http://library.local:8080 匹配 (http, library.local, 8080)"
+          },
+          {
+            "label": "Session 密钥来源",
+            "value": "FLASK_SECRET_KEY 或 secrets.token_hex(32)（app.py:88）",
+            "wide": true
+          }
+        ],
+        "io": {
+          "inputLabel": "登录请求（脱敏）",
+          "outputLabel": "会话建立响应",
+          "input": {
+            "method": "POST",
+            "path": "/login",
+            "headers": {
+              "Host": "library.local:8080",
+              "Origin": "http://library.local:8080",
+              "Sec-Fetch-Site": "same-origin"
+            },
+            "form": {
+              "password": "***"
+            }
+          },
+          "output": {
+            "httpStatus": 302,
+            "location": "/",
+            "session": {
+              "authenticated": true,
+              "mobile": "yes"
+            }
+          }
+        },
+        "links": [
+          {
+            "label": "routes/pages.py::login",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L213-L236"
+          },
+          {
+            "label": "app.py::verify",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L242-L253"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e3",
+      "from": "browser",
+      "to": "files",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "GET /api/list_files?path=/library",
+      "summary": "FileManager 扫描目录、识别可阅读图集并按 jm_albums → other_dirs → other_files 倒序排列",
+      "timestamp": "2026-04-12T10:15:00.380Z",
+      "durationMs": 28,
+      "segmentId": "seg_browse",
+      "detail": {
+        "kicker": "FILE INDEX · FileManager",
+        "heading": "共享目录扫描与三分组排序",
+        "statusLabel": "200 OK",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "SCAN",
+            "label": "路径规范化与存在性检查",
+            "text": "api_list_files 调用 os.path.abspath 与 common.fix_filepath，若目录不存在直接返回 404 JSON。"
+          },
+          {
+            "kind": "action",
+            "badge": "INFO",
+            "label": "逐项构建节点元数据",
+            "text": "build_one_path_info 提取首图缩略图链接；若遇到 Windows .lnk 快捷方式，通过 visited_links 集合防御循环链接死循环。"
+          },
+          {
+            "kind": "resource",
+            "badge": "SORT",
+            "label": "分组按修改时间倒序",
+            "text": "sort_files 将条目拆为 jm_albums、other_dirs、other_files 三组，组内分别按 mtime 降序拼接返回。"
+          }
+        ],
+        "io": {
+          "inputLabel": "目录查询参数",
+          "outputLabel": "目录索引响应（节选）",
+          "input": {
+            "path": "/library",
+            "update_current": false
+          },
+          "output": {
+            "currentPath": "/library",
+            "files": [
+              {
+                "name": "album_422866",
+                "type": "dir",
+                "jm_view": true,
+                "first_img_url": {
+                  "filename": "page_001.jpg",
+                  "data_thumb": "/api/thumb?path=%2Flibrary%2Falbum_422866%2Fpage_001.jpg"
+                }
+              },
+              {
+                "name": "album_422867",
+                "type": "dir",
+                "jm_view": true
+              }
+            ]
+          }
+        },
+        "links": [
+          {
+            "label": "routes/files.py::api_list_files",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/files.py#L40-L58"
+          },
+          {
+            "label": "files.py::get_files_data",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/files.py#L180-L210"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e4",
+      "from": "browser",
+      "to": "files",
+      "kind": "call",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "GET /jm_view?path=/library/album_422866",
+      "summary": "自然排序生成 24 页图集与下一章路径，after_request 自动 Gzip 压缩 HTML 防止移动 Chrome 截断",
+      "timestamp": "2026-04-12T10:15:00.610Z",
+      "durationMs": 36,
+      "segmentId": "seg_browse",
+      "badges": [
+        {
+          "text": "gzip lv5",
+          "tone": "info",
+          "icon": "info",
+          "tooltip": "finalize_response 对 >= 1024B 的 HTML 启用 gzip 压缩并重算 Content-Length"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "jm-view-server",
+        "body": "渲染 album_422866 阅读页（24 页自然排序，预计算下一章 album_422867），经 Gzip 压缩返回。"
+      },
+      "detail": {
+        "kicker": "READER PAGE · SSR + GZIP",
+        "heading": "章节阅读页装配与移动浏览器防截断压缩",
+        "statusLabel": "200 OK (gzip)",
+        "fields": [
+          {
+            "label": "图片自然排序",
+            "value": "re.split(r'(\\d+)', stem) 拆分数字与文本，确保 page_2 排在 page_10 之前"
+          },
+          {
+            "label": "下一章预计算",
+            "value": "get_next_dir → /library/album_422867"
+          },
+          {
+            "label": "Gzip 触发条件",
+            "value": "Content-Type: text/html && len(data) >= 1024 && Accept-Encoding 含 gzip",
+            "wide": true
+          }
+        ],
+        "markdown": "### 为什么在 Flask `after_request` 中主动 Gzip 压缩 HTML？\n\n- 文件列表与阅读页同时包含响应式 DOM，目录较长时未压缩 HTML 可超过 200 KB。\n- 移动 Chrome 频繁刷新大体积未压缩响应时偶发 `ERR_CONTENT_LENGTH_MISMATCH`，导致页面卡在 loading 且所有 `defer` 脚本无法执行。\n- `finalize_response` 使用 `gzip.compress(data, compresslevel=5)` 并调用 `response.set_data(...)` 按压缩后的真实字节数重算 `Content-Length`。",
+        "links": [
+          {
+            "label": "routes/pages.py::jm_view",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L13-L66"
+          },
+          {
+            "label": "app.py::finalize_response",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/app.py#L68-L85"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e5",
+      "from": "browser",
+      "to": "files",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "GET /api/thumb (page_001.jpg · 首次请求)",
+      "summary": "校验会话与 source=image 参数后委托内存缩略图缓存生成 300x400 缩略图",
+      "timestamp": "2026-04-12T10:15:00.720Z",
+      "durationMs": 42,
+      "segmentId": "seg_media",
+      "detail": {
+        "kicker": "THUMBNAIL API · COLD MISS",
+        "heading": "缩略图请求入口与协商缓存头下发",
+        "statusLabel": "200 OK (image/webp)",
+        "fields": [
+          {
+            "label": "请求路由",
+            "value": "GET /api/thumb?path=/library/album_422866/page_001.jpg&w=300&h=400"
+          },
+          {
+            "label": "缓存响应头",
+            "value": "Cache-Control: public, max-age=86400; ETag: \"781204931_18420\""
+          }
+        ],
+        "links": [
+          {
+            "label": "routes/pages.py::api_thumbnail",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L86-L138"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e6",
+      "from": "files",
+      "to": "thumb",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "InMemoryThumbnailCache.get_thumbnail()",
+      "summary": "LRU 未命中 → EXIF 方向校正 + LANCZOS 缩放 → WebP 编码入缓存（上限 1000 条）",
+      "timestamp": "2026-04-12T10:15:00.724Z",
+      "durationMs": 35,
+      "segmentId": "seg_media",
+      "detail": {
+        "kicker": "LRU CACHE · PILLOW PIPELINE",
+        "heading": "零磁盘写入的内存缩略图构建",
+        "statusLabel": "Cache Populated",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "KEY",
+            "label": "构造带 mtime 的复合缓存键",
+            "text": "cache_key = (norm_path, mtime, 300, 400)，源文件修改后 mtime 变化自动失效旧缓存。"
+          },
+          {
+            "kind": "action",
+            "badge": "ENCODE",
+            "label": "EXIF 旋转校正与优先 WebP 压缩",
+            "text": "执行 ImageOps.exif_transpose 与 LANCZOS 缩放，优先编码为 WebP (quality=80, method=4)，失败时自动退回 JPEG。"
+          },
+          {
+            "kind": "resource",
+            "badge": "LRU",
+            "label": "加锁写入 OrderedDict",
+            "text": "若条目达到 max_entries=1000，则 popitem(last=False) 淘汰最久未使用条目。"
+          }
+        ],
+        "io": {
+          "inputLabel": "缓存查询参数",
+          "outputLabel": "缩略图构建结果",
+          "input": {
+            "file_path": "/library/album_422866/page_001.jpg",
+            "max_width": 300,
+            "max_height": 400
+          },
+          "output": {
+            "cacheHit": false,
+            "mimeType": "image/webp",
+            "bytes": 18420,
+            "etag": "\"781204931_18420\"",
+            "lruSize": 412,
+            "lruMax": 1000
+          }
+        },
+        "links": [
+          {
+            "label": "thumbnail.py::get_thumbnail",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/thumbnail.py#L31-L87"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e7",
+      "from": "browser",
+      "to": "files",
+      "kind": "call",
+      "style": "dashed",
+      "status": "ok",
+      "label": "GET /api/thumb (page_001.jpg · If-None-Match)",
+      "summary": "LRU 命中并将键移至队尾，ETag 一致直接返回 HTTP 304 零正文响应",
+      "timestamp": "2026-04-12T10:15:00.890Z",
+      "durationMs": 3,
+      "segmentId": "seg_media",
+      "badges": [
+        {
+          "text": "HTTP 304",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "HTTP NEGOTIATION · 304",
+        "heading": "ETag 协商缓存命中",
+        "statusLabel": "304 Not Modified",
+        "fields": [
+          {
+            "label": "If-None-Match",
+            "value": "\"781204931_18420\""
+          },
+          {
+            "label": "LRU 刷新",
+            "value": "self._cache.move_to_end(cache_key)（thumbnail.py:52）"
+          }
+        ],
+        "links": [
+          {
+            "label": "routes/pages.py#L125-L128",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L125-L128"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e8",
+      "from": "files",
+      "to": "thumb",
+      "kind": "call",
+      "style": "tool",
+      "status": "warning",
+      "label": "get_thumbnail(page_002_corrupt.png) · 解码异常",
+      "summary": "Pillow 缩放失败返回 None，api_thumbnail 降级回退 send_from_directory 发送原图",
+      "timestamp": "2026-04-12T10:15:00.950Z",
+      "durationMs": 19,
+      "segmentId": "seg_media",
+      "badges": [
+        {
+          "text": "降级回退原图",
+          "tone": "warning",
+          "icon": "retry",
+          "tooltip": "图片缩略图失败可降级发原图；视频 source=system 失败则严禁发原视频"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "缩略图缓存",
+        "body": "page_002_corrupt.png 缩略图生成失败返回 None，api_thumbnail 自动降级回退原图发送。"
+      },
+      "detail": {
+        "kicker": "GRACEFUL DEGRADATION",
+        "heading": "缩略图解码失败与差异化降级策略",
+        "statusLabel": "Fallback → Raw Image",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "TRY",
+            "label": "WebP → JPEG 两级编码尝试",
+            "text": "Image.open 或缩放抛出异常时捕获并返回 None（thumbnail.py:78-79），避免 500 打断预览栏加载。"
+          },
+          {
+            "kind": "switch",
+            "badge": "BRANCH",
+            "label": "按 source 类型分流降级",
+            "text": "api_thumbnail 区分图片与系统视频缩略图两条降级路径：",
+            "items": [
+              {
+                "label": "source=image（本次命中）",
+                "value": "回退 send_from_directory 直接发送原图（routes/pages.py:138）"
+              },
+              {
+                "label": "source=system（视频）",
+                "value": "严禁发送原视频，缺失返回 404，Shell 抽取繁忙抛 ThumbnailBusyError 返回 503 + Retry-After: 1"
+              }
+            ]
+          }
+        ],
+        "io": {
+          "inputLabel": "缩略图提取调用",
+          "outputLabel": "降级结果",
+          "input": {
+            "file_path": "/library/album_422866/page_002_corrupt.png",
+            "source": "image",
+            "width": 300,
+            "height": 400
+          },
+          "output": {
+            "thumbnailResult": null,
+            "fallbackAction": "send_from_directory",
+            "warning": "Pillow failed to decode image for thumbnailing; served original asset"
+          },
+          "highlights": [
+            {
+              "path": "thumbnailResult",
+              "value": null,
+              "message": "缓存与缩放均未产出缩略图字节"
+            },
+            {
+              "path": "warning",
+              "reason": true,
+              "message": "触发 routes/pages.py:138 原图回退分支"
+            }
+          ]
+        },
+        "callout": {
+          "title": "隔离设计对比",
+          "status": "图片可回退 / 视频严禁回退",
+          "tone": "warning",
+          "body": "若为 Windows 视频缩略图（SystemVideoThumbnailCache），服务端通过独立子进程调用 Shell IShellItemImageFactory 并施加 6 秒超时与 30 秒失败负缓存，提取槽位占满时返回 503 Retry-After: 1，绝不把大体积原视频作为缩略图响应。"
+        },
+        "links": [
+          {
+            "label": "routes/pages.py#L118-L138",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L118-L138"
+          },
+          {
+            "label": "thumbnail.py#L102-L163",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/thumbnail.py#L102-L163"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e9",
+      "from": "browser",
+      "to": "files",
+      "kind": "call",
+      "style": "tool",
+      "status": "warning",
+      "label": "GET /view_file (page_003.jpg · 字节截断)",
+      "summary": "image-loader.js 校验 Content-Length 发现 LengthMismatch，中止流并预约 1000ms 指数退避重试",
+      "timestamp": "2026-04-12T10:15:01.020Z",
+      "durationMs": 1210,
+      "segmentId": "seg_media",
+      "badges": [
+        {
+          "text": "LengthMismatch",
+          "tone": "warning",
+          "icon": "alert"
+        },
+        {
+          "text": "退避 1000ms",
+          "tone": "info",
+          "icon": "clock"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "image-loader.js",
+        "body": "拉取 page_003.jpg 时实际字节数小于 Content-Length（LengthMismatch），触发自动退避重试。"
+      },
+      "detail": {
+        "kicker": "CLIENT STREAM TRANSPORT · RETRY",
+        "heading": "ReadableStream 分块校验拦截半截图片",
+        "statusLabel": "LengthMismatch · 自动重试中",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "QUEUE",
+            "label": "视口距离优先调度",
+            "text": "drain() 按当前视口距离排序队列，维持并发槽位上限（普通 4 / 全部加载 6）并启动 45s 看门狗。"
+          },
+          {
+            "kind": "condition",
+            "badge": "CHECK",
+            "label": "响应体字节完整性核验",
+            "text": "流式读取完成后比对 token.expected（Content-Length）与 token.received；不等则判定 LengthMismatch，避免把截断图像送入 decodeQueue。",
+            "items": [
+              {
+                "label": "Content-Length",
+                "value": "482310 B"
+              },
+              {
+                "label": "实际收到字节",
+                "value": "319488 B"
+              }
+            ]
+          },
+          {
+            "kind": "branch",
+            "badge": "BACKOFF",
+            "label": "指数退避排程",
+            "text": "fail() 判断非硬错误且 attempts < 3，渲染「图片接收不完整 · 自动重试中」并按 [1000, 2000, 4000, 8000, 15000]ms 阶梯预约第 2 次尝试。"
+          }
+        ],
+        "io": {
+          "inputLabel": "流式拉取请求",
+          "outputLabel": "前端传输校验结果",
+          "input": {
+            "url": "/view_file?path=%2Flibrary%2Falbum_422866%2Fpage_003.jpg",
+            "attempt": 1,
+            "watchdogMs": 45000
+          },
+          "output": {
+            "ok": false,
+            "error": {
+              "code": "LengthMismatch",
+              "message": "图片接收不完整",
+              "expectedBytes": 482310,
+              "receivedBytes": 319488
+            },
+            "hardFailure": false,
+            "nextRetryDelayMs": 1000
+          },
+          "highlights": [
+            {
+              "path": "error.code",
+              "value": "LengthMismatch",
+              "message": "触发 image-loader.js:146 长度不一致保护"
+            },
+            {
+              "path": "error.message",
+              "reason": true,
+              "message": "Wi-Fi 波动导致响应体截断，拒绝渲染半截图片"
+            }
+          ]
+        },
+        "links": [
+          {
+            "label": "image-loader.js::transport",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/image-loader.js#L126-L150"
+          },
+          {
+            "label": "image-loader.js::fail",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/image-loader.js#L79-L93"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e10",
+      "from": "browser",
+      "to": "files",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "GET /view_file (page_003.jpg · 重试成功)",
+      "summary": "482310 B 完整到达，经并发 ≤2 的 decodeQueue 完成 image.decode() 与双 rAF 渲染释放 ObjectURL",
+      "timestamp": "2026-04-12T10:15:03.240Z",
+      "durationMs": 84,
+      "segmentId": "seg_media",
+      "badges": [
+        {
+          "text": "重试成功",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "detail": {
+        "kicker": "RECOVERY · DECODE QUEUE",
+        "heading": "重试完整接收并控制并发解码内存峰值",
+        "statusLabel": "200 OK · Decoded",
+        "fields": [
+          {
+            "label": "校验结果",
+            "value": "received === expected (482310 B)"
+          },
+          {
+            "label": "解码并发上限",
+            "value": "decoding < 2，单图解码超时 20000ms（image-loader.js:110-113）"
+          },
+          {
+            "label": "内存回收机制",
+            "value": "image.decode() 后等待双 requestAnimationFrame 再调用 URL.revokeObjectURL()",
+            "wide": true
+          }
+        ],
+        "links": [
+          {
+            "label": "image-loader.js::drainDecode",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/image-loader.js#L108-L125"
+          },
+          {
+            "label": "routes/pages.py::view_file",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/pages.py#L68-L84"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e11",
+      "from": "browser",
+      "to": "sync",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "GET /api/sync/config & /api/sync/state",
+      "summary": "JmvSync.refresh 获取服务端策略（非本机客户端 editable=false）与当前状态快照（revision: 12）",
+      "timestamp": "2026-04-12T10:15:03.400Z",
+      "durationMs": 11,
+      "segmentId": "seg_sync",
+      "detail": {
+        "kicker": "SYNC BOOTSTRAP · READ-ONLY POLICY",
+        "heading": "拉取跨设备同步策略与基线快照",
+        "statusLabel": "200 OK (no-store)",
+        "fields": [
+          {
+            "label": "策略编辑权限",
+            "value": "editable: false（仅 127.0.0.1 / ::1 本机允许 PUT /api/sync/config）"
+          },
+          {
+            "label": "响应缓存策略",
+            "value": "Cache-Control: no-store（routes/sync.py:32）"
+          },
+          {
+            "label": "当前进度基线",
+            "value": "progress:/library/album_422866 @ revision 12",
+            "wide": true
+          }
+        ],
+        "io": {
+          "inputLabel": "同步初始化请求",
+          "outputLabel": "服务端策略与快照",
+          "input": {
+            "requests": [
+              "GET /api/sync/config",
+              "GET /api/sync/state"
+            ],
+            "cache": "no-store"
+          },
+          "output": {
+            "server_id": "9f3c7d14-2b8a-4e95-b4c1-6e820f31a904",
+            "enabled": true,
+            "editable": false,
+            "revision": 12,
+            "scopes": {
+              "bookmarks": true,
+              "progress": true,
+              "sequence": true
+            },
+            "entries": {
+              "progress:/library/album_422866": {
+                "value": {
+                  "image": "/library/album_422866/page_001.jpg"
+                },
+                "revision": 12
+              }
+            }
+          }
+        },
+        "links": [
+          {
+            "label": "routes/sync.py::api_sync_config",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/sync.py#L46-L56"
+          },
+          {
+            "label": "sync.js::refresh",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/sync.js#L69-L105"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e12",
+      "from": "browser",
+      "to": "browser",
+      "kind": "lifecycle",
+      "display": "dot",
+      "status": "ok",
+      "label": "JmvReaderMemory.progress 写 pending 并 180ms 防抖合批",
+      "summary": "记录翻页至 page_003.jpg（base_revision: 12），写入 localStorage 并预约 flush()",
+      "timestamp": "2026-04-12T10:15:04.100Z",
+      "durationMs": 180,
+      "segmentId": "seg_sync",
+      "detail": {
+        "kicker": "LOCAL BUFFER · DEBOUNCE",
+        "heading": "前端阅读进度采集与 180ms 防抖合批",
+        "statusLabel": "Pending Queued",
+        "fields": [
+          {
+            "label": "规范化键名",
+            "value": "progress:/library/album_422866"
+          },
+          {
+            "label": "待提交基线版本",
+            "value": "base_revision: 12"
+          },
+          {
+            "label": "队列保护上限",
+            "value": "pending 上限 1000 条，单次 flush 最多提交 100 条（sync.js:109, 131）",
+            "wide": true
+          }
+        ],
+        "links": [
+          {
+            "label": "reader-sync.js::remember",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/reader-sync.js#L2-L17"
+          },
+          {
+            "label": "sync.js::setRecord",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/sync.js#L128-L134"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e13",
+      "from": "browser",
+      "to": "sync",
+      "kind": "call",
+      "style": "tool",
+      "status": "error",
+      "label": "POST /api/sync/state（base_revision 12 冲突）",
+      "summary": "期间桌面端已推进至 revision 13，SyncManager 乐观锁检测失败抛出 SyncConflictError 返回 HTTP 409",
+      "timestamp": "2026-04-12T10:15:04.290Z",
+      "durationMs": 16,
+      "segmentId": "seg_sync",
+      "badges": [
+        {
+          "text": "HTTP 409",
+          "tone": "error",
+          "icon": "alert",
+          "tooltip": "SyncConflictError 拦截陈旧写入"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "SyncManager",
+        "body": "检测到 progress:/library/album_422866 已被其他设备更新至 revision 13，拒绝 base_revision=12 写入（HTTP 409）。"
+      },
+      "detail": {
+        "kicker": "OPTIMISTIC LOCK · HTTP 409",
+        "heading": "多端并发修改触发版本冲突拦截",
+        "statusLabel": "409 Conflict",
+        "description": "SyncManager.patch_state 在文件级互斥锁内对比每条变更的 base_revision 与持久化版本，发现落后即整体拒绝提交。",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "PARSE",
+            "label": "有界读取与结构校验",
+            "text": "_sync_body 限制请求体不超过 1 MiB（MAX_BODY_BYTES），patch_state 校验 changes 条数在 1~100 之间且路径合法。"
+          },
+          {
+            "kind": "condition",
+            "badge": "LOCK",
+            "label": "文件级锁内检查开关、范围与版本号",
+            "text": "获取 self._lock 并加载 sync.json，核对 enabled 与 scopes['progress'] 均为 True，随后逐键校验 revision == base_revision。",
+            "items": [
+              {
+                "label": "客户端 base_revision",
+                "value": "12"
+              },
+              {
+                "label": "服务端当前 revision",
+                "value": "13（其他设备已提前提交）"
+              }
+            ]
+          },
+          {
+            "kind": "branch",
+            "badge": "409",
+            "label": "抛出 SyncConflictError",
+            "text": "不做部分写入，直接由 _sync_response 映射为 HTTP 409 并回传 conflicts 数组。"
+          }
+        ],
+        "io": {
+          "inputLabel": "POST /api/sync/state 请求体",
+          "outputLabel": "HTTP 409 冲突响应",
+          "input": {
+            "changes": [
+              {
+                "key": "progress:/library/album_422866",
+                "value": {
+                  "image": "/library/album_422866/page_003.jpg"
+                },
+                "base_revision": 12
+              }
+            ]
+          },
+          "output": {
+            "error": "同步资料已更新，请重新获取后重试",
+            "conflicts": [
+              {
+                "key": "progress:/library/album_422866",
+                "revision": 13
+              }
+            ]
+          },
+          "highlights": [
+            {
+              "path": "error",
+              "reason": true,
+              "message": "SyncConflictError 拦截陈旧 base_revision 写入，防止覆盖其他设备最新进度"
+            },
+            {
+              "path": "conflicts.0.revision",
+              "value": 13,
+              "message": "服务端当前版本已升至 13，客户端需先刷新快照"
+            }
+          ]
+        },
+        "raw": {
+          "label": "后端异常映射路径（routes/sync.py:36-37）",
+          "content": "except SyncConflictError as error:\n    return jsonify({'error': str(error), 'conflicts': error.conflicts}), 409"
+        },
+        "links": [
+          {
+            "label": "sync.py::patch_state",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/sync.py#L229-L262"
+          },
+          {
+            "label": "routes/sync.py::_sync_response",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/routes/sync.py#L27-L44"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e14",
+      "from": "browser",
+      "to": "browser",
+      "kind": "termination",
+      "status": "warning",
+      "label": "丢弃冲突 pending，中止陈旧本地写入",
+      "summary": "sync.js 捕获 409 后删除冲突键并置 conflictNotice=true，严禁自动重放覆盖其他设备状态",
+      "timestamp": "2026-04-12T10:15:04.310Z",
+      "durationMs": 4,
+      "segmentId": "seg_sync",
+      "badges": [
+        {
+          "text": "防复活保护",
+          "tone": "warning",
+          "icon": "alert"
+        }
+      ],
+      "detail": {
+        "kicker": "CLIENT GUARDRAIL · WRITE ABORT",
+        "heading": "409 冲突下的客户端写入熔断策略",
+        "statusLabel": "Stale Pending Discarded",
+        "termination": {
+          "title": "中止陈旧乐观锁写入并清空冲突待发项",
+          "reason": "前端收到 HTTP 409 后删除本次提交的 pending 键、标记 conflictNotice 并立即拉取服务端最新快照，避免离线陈旧操作自动重放导致已删除/已前进记录被意外覆盖。",
+          "rawCode": "HTTP_409_SYNC_CONFLICT"
+        },
+        "quote": {
+          "label": "源码设计不变量（sync.js:92）",
+          "text": "不把陈旧离线操作自动重放为新的写入，防止复活已删除的记录。"
+        },
+        "callout": {
+          "title": "串行化互斥队列保障",
+          "status": "acquire() 锁保护",
+          "tone": "info",
+          "body": "sync.js 通过 Promise 链 acquire() 将 refresh() 与 flush() 严格串行化，确保 409 清理 pending 后紧接着执行的 await refresh() 不会与并发轮询产生竞态。"
+        },
+        "links": [
+          {
+            "label": "sync.js::flush (409 处理)",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/sync.js#L121-L125"
+          },
+          {
+            "label": "sync.js::refresh (防复活过滤)",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/sync.js#L92-L96"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e15",
+      "from": "browser",
+      "to": "sync",
+      "kind": "call",
+      "style": "tool",
+      "status": "ok",
+      "label": "GET /api/sync/state（冲突后自动刷新）",
+      "summary": "拉取服务端最新快照（revision: 13），派发 jmv:sync-applied 刷新 localStorage 基线",
+      "timestamp": "2026-04-12T10:15:04.330Z",
+      "durationMs": 9,
+      "segmentId": "seg_sync",
+      "detail": {
+        "kicker": "RECONCILIATION · SNAPSHOT SYNC",
+        "heading": "采用服务端权威快照并同步本地缓存",
+        "statusLabel": "200 OK · Synced rev 13",
+        "fields": [
+          {
+            "label": "服务端最新进度",
+            "value": "/library/album_422866/page_003.jpg (revision 13)"
+          },
+          {
+            "label": "阅读页保护策略",
+            "value": "位于 /jm_view 时偏好设置仅写缓存不突变画面，进度经 jmv:sync-applied 同步到 localStorage",
+            "wide": true
+          }
+        ],
+        "links": [
+          {
+            "label": "sync.js::apply",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/sync.js#L46-L68"
+          },
+          {
+            "label": "reader-sync.js::jmv:sync-applied",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/static/js/reader-sync.js#L35-L44"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e16",
+      "from": "browser",
+      "to": "sync",
+      "kind": "call",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "POST /api/sync/state（基于 rev 13 原子落盘）",
+      "summary": "继续翻页至 page_004.jpg，乐观锁通过并经 tempfile + fsync + os.replace 写入 revision 14",
+      "timestamp": "2026-04-12T10:15:06.800Z",
+      "durationMs": 18,
+      "segmentId": "seg_sync",
+      "badges": [
+        {
+          "text": "原子落盘 rev 14",
+          "tone": "success",
+          "icon": "check"
+        }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "SyncManager",
+        "body": "基于 revision 13 提交 page_004.jpg 通过乐观锁校验，经 fsync + os.replace 原子推进至 revision 14。"
+      },
+      "detail": {
+        "kicker": "ATOMIC COMMIT · REVISION 14",
+        "heading": "乐观锁校验通过与防断电原子持久化",
+        "statusLabel": "200 OK · revision 14",
+        "steps": [
+          {
+            "kind": "condition",
+            "badge": "MATCH",
+            "label": "版本基线一致",
+            "text": "服务端 revision (13) == base_revision (13)，递增全局 revision 至 14 并更新目标条目。"
+          },
+          {
+            "kind": "action",
+            "badge": "FSYNC",
+            "label": "临时文件落盘并强制刷盘",
+            "text": "_save() 在同目录创建 NamedTemporaryFile，写入 UTF-8 JSON 后依次执行 handle.flush() 与 os.fsync(handle.fileno())。"
+          },
+          {
+            "kind": "resource",
+            "badge": "REPLACE",
+            "label": "原子替换 sync.json",
+            "text": "调用 os.replace(temp_name, self.data_file) 完成原子切换；finally 块清理残留临时文件，避免进程崩溃损坏同步文件。"
+          }
+        ],
+        "io": {
+          "inputLabel": "更新进度请求",
+          "outputLabel": "原子提交后快照",
+          "input": {
+            "changes": [
+              {
+                "key": "progress:/library/album_422866",
+                "value": {
+                  "image": "/library/album_422866/page_004.jpg"
+                },
+                "base_revision": 13
+              }
+            ]
+          },
+          "output": {
+            "server_id": "9f3c7d14-2b8a-4e95-b4c1-6e820f31a904",
+            "enabled": true,
+            "revision": 14,
+            "entries": {
+              "progress:/library/album_422866": {
+                "value": {
+                  "image": "/library/album_422866/page_004.jpg"
+                },
+                "revision": 14
+              }
+            }
+          }
+        },
+        "links": [
+          {
+            "label": "sync.py::_save",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/sync.py#L165-L178"
+          },
+          {
+            "label": "sync.py::patch_state",
+            "href": "https://github.com/hect0x7/jm-view-server/blob/ab720ac/src/jm_view_server/sync.py#L258-L262"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e17",
+      "from": "sync",
+      "to": "browser",
+      "kind": "message",
+      "display": "inline",
+      "status": "ok",
+      "label": "全链路收敛：本地与服务端阅读状态一致（revision 14）",
+      "summary": "已拦截 1 次跨站 Host 探针（403）、完成缩略图降级与流式断流退避重试，并在 409 冲突后通过丢弃陈旧 pending 与快照刷新最终原子落盘至 revision 14。",
+      "timestamp": "2026-04-12T10:15:06.840Z",
+      "durationMs": 1,
+      "segmentId": "seg_sync",
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "链路总结",
+        "body": "移动端会话状态收敛为「已同步」（revision 14），全链路无数据损坏或静默覆盖。"
+      },
+      "detail": {
+        "kicker": "SUMMARY · END-TO-END",
+        "heading": "jm-view-server 核心韧性机制复盘",
+        "statusLabel": "Converged",
+        "markdown": "### 本次全链路验证的 4 项关键工程保障\n\n1. **零配置防 DNS Rebinding（`app.py:194-228`）**：所有请求在进入路由前均校验 `Host`、`Origin` 与 `Sec-Fetch-Site`，外部域名直接返回 `403`。\n2. **移动浏览器兼容与分层缓存（`app.py:68-85`, `thumbnail.py:31-87`）**：大 HTML 自动 `gzip` 压缩重算 `Content-Length`；图片缩略图走内存 LRU + `ETag` 协商缓存，异常时图片回退原图、视频隔离在独立 Shell 子进程且永不回退原视频。\n3. **前端流式完整性校验（`image-loader.js:79-150`）**：`ReadableStream` 精确比对 `Content-Length`，对 `LengthMismatch` 实施指数退避重试，并把并发解码限制在 `<= 2`。\n4. **乐观锁防覆盖同步（`sync.py:165-262`, `sync.js:92-125`）**：服务端以 `base_revision` 检测多端冲突返回 `409`，客户端主动丢弃陈旧写入而非自动重放，最终通过 `fsync + os.replace` 原子落盘。"
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss_rebind_403",
+      "kind": "error",
+      "source": "_validate_request_origin",
+      "actor": "guard",
+      "message": "外部域名 rebind.example 发起跨站 /api/list_files 探针，被来源校验拦截返回 HTTP 403",
+      "eventId": "e1",
+      "timestamp": "2026-04-12T10:15:00.010Z",
+      "durationMs": 2,
+      "detail": "命中 app.py:_is_allowed_host 与 _CROSS_SITE_BLOCKED_PREFIXES 规则，成功阻断 DNS Rebinding 与跨站目录枚举。"
+    },
+    {
+      "id": "iss_thumb_fallback",
+      "kind": "warning",
+      "source": "InMemoryThumbnailCache.get_thumbnail",
+      "actor": "thumb",
+      "message": "page_002_corrupt.png 缩略图生成返回 None，api_thumbnail 降级回退直接发送原图",
+      "eventId": "e8",
+      "timestamp": "2026-04-12T10:15:00.950Z",
+      "durationMs": 19,
+      "detail": "仅 source=image 允许回退 send_from_directory 发送原图；source=system 视频缩略图缺失将返回 404/503。"
+    },
+    {
+      "id": "iss_stream_length_mismatch",
+      "kind": "inefficiency",
+      "source": "image-loader.js::transport",
+      "actor": "browser",
+      "message": "page_003.jpg 首次传输发生 LengthMismatch（319488/482310 B），额外耗时 1210ms 后经退避重试恢复",
+      "eventId": "e9",
+      "timestamp": "2026-04-12T10:15:01.020Z",
+      "durationMs": 1210,
+      "detail": "前端拦截半截图片并按 [1000, 2000, 4000, 8000, 15000]ms 阶梯重试，第 2 次在 84ms 内完整解码。"
+    },
+    {
+      "id": "iss_sync_conflict_409",
+      "kind": "error",
+      "source": "SyncManager.patch_state",
+      "actor": "sync",
+      "message": "提交 progress:/library/album_422866 时 base_revision=12 落后于服务端 revision 13，返回 HTTP 409",
+      "eventId": "e13",
+      "timestamp": "2026-04-12T10:15:04.290Z",
+      "durationMs": 16,
+      "detail": "SyncConflictError 阻止多端并发静默覆盖，回传 conflicts=[{key, revision: 13}] 引导客户端刷新。"
+    },
+    {
+      "id": "iss_sync_abort_stale",
+      "kind": "termination",
+      "source": "sync.js::flush",
+      "actor": "browser",
+      "message": "收到 HTTP 409 后主动丢弃陈旧 pending 变更并触发 refresh，防止覆盖其他设备最新记录",
+      "eventId": "e14",
+      "timestamp": "2026-04-12T10:15:04.310Z",
+      "durationMs": 4,
+      "detail": "客户端在 acquire() 互斥队列内先清理冲突 pending 再拉取 revision 13 快照，后续新翻页基于 revision 13 成功提交至 revision 14。"
+    }
+  ]
+}

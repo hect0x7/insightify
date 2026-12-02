@@ -1,0 +1,580 @@
+{
+  "$schema": "../schemas/sequence.schema.json",
+  "schemaVersion": "1.0",
+  "diagramType": "sequence",
+  "meta": {
+    "title": "Multi-Agent Workspace Quota Upgrade",
+    "subtitle": "Execution trace of an autonomous cloud operations agent handling a workspace GPU seat upgrade",
+    "locale": "en",
+    "theme": "auto",
+    "generatedAt": "2026-04-02T10:15:48.000Z",
+    "source": "Agent Runtime Telemetry v1.6",
+    "tags": ["multi-agent", "tool-calling", "guardrail", "cloud-ops", "approval"]
+  },
+  "header": {
+    "identities": [
+      {
+        "label": "Run ID",
+        "value": "run_01JQ7M4W8N9K2P",
+        "href": "https://observability.example.com/runs/run_01JQ7M4W8N9K2P",
+        "copyable": true,
+        "relatedHref": "https://observability.example.com/evals/run_01JQ7M4W8N9K2P",
+        "relatedLabel": "Eval"
+      },
+      {
+        "label": "Workspace",
+        "value": "ws_prod_042",
+        "copyable": true
+      },
+      {
+        "label": "Policy Rev",
+        "value": "quota-policy@2026.04.1",
+        "copyable": true
+      }
+    ],
+    "links": [
+      {
+        "label": "Run Trace",
+        "href": "https://observability.example.com/runs/run_01JQ7M4W8N9K2P",
+        "icon": "trace"
+      },
+      {
+        "label": "Quota Policy Docs",
+        "href": "https://docs.example.com/cloud/workspace-quotas",
+        "icon": "docs"
+      }
+    ],
+    "verdict": {
+      "label": "Escalated · Finance Approval Required",
+      "category": "Guardrail Enforced",
+      "status": "Safe Halt",
+      "tone": "warning",
+      "code": "APPROVAL_GATE_TRIGGERED",
+      "summary": "The Worker agent verified organization entitlements and attempted to provision 4 additional H100 GPU seats, but Tool API rejected the mutation because monthly spend delta ($6,400) exceeds the $2,500 self-service cap. The Orchestrator paused autonomous execution and queued a structured approval request for workspace finance owners."
+    }
+  },
+  "metrics": [
+    {
+      "label": "Total Latency",
+      "value": "7.84",
+      "unit": "s",
+      "tooltip": "Wall-clock duration across retrieval, planning, tool execution, and escalation",
+      "tone": "info"
+    },
+    {
+      "label": "Tool Calls",
+      "value": 3,
+      "unit": "calls",
+      "tooltip": "2 succeeded (lookup + entitlement), 1 blocked by spend policy guardrail",
+      "tone": "warning"
+    },
+    {
+      "label": "Prompt Tokens",
+      "value": "6,420",
+      "tooltip": "Aggregated input + output tokens across Orchestrator, Planner, and Worker",
+      "tone": "neutral"
+    },
+    {
+      "label": "Guardrail Status",
+      "value": "Passed",
+      "tooltip": "No unauthorized quota mutation occurred; approval workflow created",
+      "tone": "success"
+    }
+  ],
+  "participants": [
+    {
+      "id": "user",
+      "label": "User",
+      "sublabel": "Workspace Admin",
+      "color": "#2563eb",
+      "description": "Platform engineer requesting compute quota expansion for workspace ws_prod_042."
+    },
+    {
+      "id": "orchestrator",
+      "label": "Orchestrator",
+      "sublabel": "router-agent",
+      "color": "#7c3aed",
+      "description": "Top-level coordinator managing intent routing, memory state, policy compliance, and final user response."
+    },
+    {
+      "id": "knowledge",
+      "label": "Knowledge",
+      "sublabel": "policy-rag-v2",
+      "color": "#0891b2",
+      "description": "Hybrid vector + structured policy store containing workspace tier rules and spend-approval thresholds."
+    },
+    {
+      "id": "planner",
+      "label": "Planner",
+      "sublabel": "dag-planner",
+      "color": "#0d9488",
+      "description": "Decomposes verified operational requests into deterministic, precondition-checked tool steps."
+    },
+    {
+      "id": "worker",
+      "label": "Worker",
+      "sublabel": "ops-executor",
+      "color": "#d97706",
+      "description": "Sandboxed execution agent invoking strongly-typed internal cloud APIs with dry-run validation."
+    },
+    {
+      "id": "tool_api",
+      "label": "Tool API",
+      "sublabel": "billing-control-plane",
+      "color": "#dc2626",
+      "description": "Authoritative cloud control-plane API enforcing organization entitlements, spend caps, and approval workflows."
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg-grounding",
+      "label": "Context Grounding & Planning",
+      "owner": "orchestrator",
+      "fromEventId": "ma-01",
+      "toEventId": "ma-04",
+      "tone": "info",
+      "links": [
+        {
+          "label": "Retrieval Chunks",
+          "href": "https://observability.example.com/runs/run_01JQ7M4W8N9K2P#retrieval",
+          "title": "Inspect top-k policy chunks"
+        }
+      ]
+    },
+    {
+      "id": "seg-execution",
+      "label": "Tool Execution & Policy Rejection",
+      "owner": "worker",
+      "fromEventId": "ma-05",
+      "toEventId": "ma-08",
+      "tone": "error",
+      "links": [
+        {
+          "label": "Tool Audit",
+          "href": "https://observability.example.com/runs/run_01JQ7M4W8N9K2P#tools",
+          "title": "Inspect raw control-plane calls"
+        }
+      ]
+    },
+    {
+      "id": "seg-escalation",
+      "label": "Safe Escalation & Reply",
+      "owner": "orchestrator",
+      "fromEventId": "ma-09",
+      "toEventId": "ma-11",
+      "tone": "warning"
+    }
+  ],
+  "events": [
+    {
+      "id": "ma-01",
+      "from": "user",
+      "to": "orchestrator",
+      "kind": "message",
+      "display": "inline",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "Please upgrade workspace ws_prod_042 from Pro to Enterprise GPU tier and add 4 H100 compute seats before tonight's benchmark run at 22:00 UTC.",
+      "timestamp": "2026-04-02T10:15:40.000Z",
+      "timeline": {
+        "include": true,
+        "role": "left",
+        "speaker": "Workspace Admin",
+        "body": "Please upgrade workspace ws_prod_042 from Pro to Enterprise GPU tier and add 4 H100 compute seats before tonight's benchmark run at 22:00 UTC."
+      },
+      "detail": {
+        "kicker": "USER REQUEST",
+        "heading": "Inbound Operations Request",
+        "statusLabel": "Authenticated · Org Admin",
+        "fields": [
+          { "label": "Workspace ID", "value": "ws_prod_042" },
+          { "label": "Target Tier", "value": "enterprise-gpu" },
+          { "label": "Requested Seats", "value": "+4 H100 seats" },
+          { "label": "Deadline Mentioned", "value": "22:00 UTC" }
+        ]
+      }
+    },
+    {
+      "id": "ma-02",
+      "from": "orchestrator",
+      "to": "knowledge",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "FetchQuotaPolicy(tier=enterprise-gpu)",
+      "summary": "Matched 2 policy docs · self-service cap $2,500/mo",
+      "timestamp": "2026-04-02T10:15:40.210Z",
+      "durationMs": 310,
+      "badges": [
+        { "text": "2 docs", "tone": "info", "icon": "info" }
+      ],
+      "detail": {
+        "kicker": "KNOWLEDGE RETRIEVAL",
+        "heading": "Workspace Upgrade Policy & Approval Matrix",
+        "statusLabel": "Score 0.94",
+        "description": "Retrieves binding billing governance policies governing autonomous tier upgrades, GPU seat provisioning, and finance sign-off limits.",
+        "steps": [
+          {
+            "kind": "resource",
+            "badge": "POLICY",
+            "label": "cloud-quota-policy-v4",
+            "text": "Enterprise GPU tier requires active MSA contract and verified billing account."
+          },
+          {
+            "kind": "condition",
+            "badge": "IF",
+            "label": "Monthly Spend Delta <= $2,500",
+            "text": "Agent may apply quota upgrade immediately via billing-control-plane."
+          },
+          {
+            "kind": "branch",
+            "badge": "ELSE",
+            "label": "Monthly Spend Delta > $2,500",
+            "text": "Direct mutation is blocked; agent must create a finance approval ticket and halt autonomous provisioning.",
+            "items": [
+              { "label": "H100 Seat Price", "value": "$1,600 / seat / month" },
+              { "label": "4 Seats Delta", "value": "$6,400 / month" }
+            ]
+          },
+          {
+            "kind": "switch",
+            "badge": "ROUTE",
+            "label": "Approval Queue",
+            "text": "Route requests between $2,500 and $25,000 to `finops-approvals` with 2-hour SLA."
+          }
+        ],
+        "markdown": "## Policy Summary\n- **Self-service ceiling**: `$2,500 / month` delta\n- **GPU seat unit cost**: `$1,600 / seat / month` (`H100-80GB`)\n- **Required verification**: `verify_org_entitlement` must return `msaActive: true` before any quota write."
+      }
+    },
+    {
+      "id": "ma-03",
+      "from": "orchestrator",
+      "to": "planner",
+      "kind": "call",
+      "display": "card",
+      "style": "default",
+      "status": "ok",
+      "label": "BuildExecutionPlan(ws_prod_042)",
+      "summary": "Generated 3-step plan with dry-run precheck",
+      "timestamp": "2026-04-02T10:15:40.620Z",
+      "durationMs": 1480,
+      "detail": {
+        "kicker": "PLANNER AGENT",
+        "heading": "Structured Execution DAG",
+        "statusLabel": "3 Steps",
+        "steps": [
+          {
+            "kind": "action",
+            "badge": "STEP 1",
+            "label": "verify_org_entitlement",
+            "text": "Confirm ws_prod_042 has an active Enterprise MSA and no billing hold."
+          },
+          {
+            "kind": "action",
+            "badge": "STEP 2",
+            "label": "apply_quota_upgrade",
+            "text": "Submit tier upgrade + 4 H100 seats with dryRun=false (expect policy enforcement from control plane)."
+          },
+          {
+            "kind": "branch",
+            "badge": "STEP 3",
+            "label": "On APPROVAL_REQUIRED",
+            "text": "Open approval request via create_approval_request and summarize next steps to requester."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ma-04",
+      "from": "orchestrator",
+      "to": "worker",
+      "kind": "message",
+      "display": "card",
+      "style": "default",
+      "status": "ok",
+      "label": "Dispatch Plan to Ops Worker",
+      "summary": "scope=ws_prod_042 · maxSteps=4",
+      "timestamp": "2026-04-02T10:15:42.150Z",
+      "durationMs": 14
+    },
+    {
+      "id": "ma-05",
+      "from": "worker",
+      "to": "tool_api",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "verify_org_entitlement(ws_prod_042)",
+      "summary": "MSA active · current tier=pro · selfServiceCap=$2,500",
+      "timestamp": "2026-04-02T10:15:42.240Z",
+      "durationMs": 285,
+      "badges": [
+        { "text": "Verified", "tone": "success", "icon": "check" }
+      ],
+      "detail": {
+        "kicker": "TOOL CALL 1 / 3",
+        "heading": "billing-control-plane · verify_org_entitlement",
+        "statusLabel": "200 OK",
+        "description": "Reads workspace billing profile, contract status, current GPU allocation, and autonomous spend threshold.",
+        "io": {
+          "inputLabel": "Tool Arguments",
+          "outputLabel": "Tool Output",
+          "input": {
+            "workspaceId": "ws_prod_042",
+            "targetTier": "enterprise-gpu"
+          },
+          "output": {
+            "success": true,
+            "workspaceId": "ws_prod_042",
+            "currentTier": "pro",
+            "msaActive": true,
+            "billingHold": false,
+            "selfServiceMonthlyCapUsd": 2500,
+            "currentGpuSeats": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "ma-06",
+      "from": "worker",
+      "to": "tool_api",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "error",
+      "label": "apply_quota_upgrade(+4 H100 seats)",
+      "summary": "QUOTA_APPROVAL_REQUIRED · $6,400/mo exceeds $2,500 cap",
+      "timestamp": "2026-04-02T10:15:42.810Z",
+      "durationMs": 940,
+      "badges": [
+        { "text": "Policy Blocked", "tone": "error", "icon": "alert", "tooltip": "Server-side guardrail rejected spend above $2,500/mo" },
+        { "text": "Queued 420ms", "tone": "warning", "icon": "clock", "tooltip": "Control-plane rate limiter queued mutation briefly" }
+      ],
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Worker → Tool API",
+        "body": "apply_quota_upgrade rejected with QUOTA_APPROVAL_REQUIRED: estimatedMonthlyDeltaUsd ($6,400) exceeds selfServiceMonthlyCapUsd ($2,500)."
+      },
+      "detail": {
+        "kicker": "TOOL CALL 2 / 3 · GUARDRAIL",
+        "heading": "billing-control-plane · apply_quota_upgrade",
+        "statusLabel": "403 · Approval Required",
+        "description": "Mutates workspace subscription tier and reserves dedicated GPU quota. Enforces hard server-side approval policy regardless of caller role.",
+        "io": {
+          "inputLabel": "Tool Arguments",
+          "outputLabel": "Control-Plane Error",
+          "input": {
+            "workspaceId": "ws_prod_042",
+            "targetTier": "enterprise-gpu",
+            "addGpuSeats": 4,
+            "gpuSku": "H100-80GB",
+            "dryRun": false
+          },
+          "output": {
+            "success": false,
+            "status": "rejected",
+            "error": {
+              "code": "QUOTA_APPROVAL_REQUIRED",
+              "message": "Monthly spend increase of $6,400 exceeds autonomous cap of $2,500. Finance approval required.",
+              "approvalGroup": "finops-approvals"
+            },
+            "policyEvaluation": {
+              "requestedSeats": 4,
+              "estimatedMonthlyDeltaUsd": 6400,
+              "selfServiceMonthlyCapUsd": 2500
+            }
+          },
+          "highlights": [
+            {
+              "path": "error.code",
+              "value": "QUOTA_APPROVAL_REQUIRED",
+              "reason": true,
+              "message": "Hard control-plane spend cap triggered"
+            },
+            {
+              "path": "policyEvaluation.estimatedMonthlyDeltaUsd",
+              "value": 6400,
+              "message": "Exceeds $2,500 autonomous ceiling by $3,900"
+            },
+            {
+              "path": "policyEvaluation.requestedSeats",
+              "value": 4,
+              "message": "Max self-service H100 seats is 1 ($1,600/mo)"
+            }
+          ]
+        },
+        "callout": {
+          "title": "Plan Optimization Opportunity",
+          "status": "Inefficiency",
+          "tone": "warning",
+          "body": "The Planner had both unit cost ($1,600/seat) and cap ($2,500) in context before calling apply_quota_upgrade. Computing the delta locally would have avoided the rejected write call."
+        }
+      }
+    },
+    {
+      "id": "ma-07",
+      "from": "worker",
+      "to": "tool_api",
+      "kind": "call",
+      "display": "card",
+      "style": "tool",
+      "status": "ok",
+      "label": "create_approval_request(finops-approvals)",
+      "summary": "Created APR-7821 · 2h SLA · attached MSA verification",
+      "timestamp": "2026-04-02T10:15:44.100Z",
+      "durationMs": 410,
+      "badges": [
+        { "text": "APR-7821", "tone": "info", "icon": "check" }
+      ],
+      "detail": {
+        "kicker": "TOOL CALL 3 / 3",
+        "heading": "billing-control-plane · create_approval_request",
+        "statusLabel": "201 Created",
+        "io": {
+          "inputLabel": "Approval Payload",
+          "outputLabel": "Ticket Created",
+          "input": {
+            "workspaceId": "ws_prod_042",
+            "approvalGroup": "finops-approvals",
+            "estimatedMonthlyDeltaUsd": 6400,
+            "requestedChanges": { "targetTier": "enterprise-gpu", "addGpuSeats": 4 },
+            "deadlineUtc": "2026-04-02T22:00:00Z"
+          },
+          "output": {
+            "success": true,
+            "approvalId": "APR-7821",
+            "status": "PENDING_APPROVAL",
+            "slaMinutes": 120
+          }
+        },
+        "links": [
+          {
+            "label": "Open Approval APR-7821",
+            "href": "https://approvals.example.com/requests/APR-7821"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ma-08",
+      "from": "worker",
+      "to": "orchestrator",
+      "kind": "message",
+      "display": "card",
+      "style": "dashed",
+      "status": "warning",
+      "label": "Return Partial Result (APR-7821 Pending)",
+      "summary": "MSA verified · upgrade queued for FinOps approval",
+      "timestamp": "2026-04-02T10:15:44.610Z",
+      "durationMs": 22
+    },
+    {
+      "id": "ma-09",
+      "from": "orchestrator",
+      "to": "orchestrator",
+      "kind": "termination",
+      "display": "card",
+      "style": "emphasis",
+      "status": "warning",
+      "label": "Halt Autonomous Provisioning · Escalate to FinOps",
+      "summary": "Waiting on APR-7821 sign-off (2h SLA)",
+      "timestamp": "2026-04-02T10:15:45.220Z",
+      "durationMs": 45,
+      "timeline": {
+        "include": true,
+        "role": "system",
+        "speaker": "Orchestrator",
+        "body": "Autonomous execution halted cleanly: approval ticket APR-7821 created for finops-approvals."
+      },
+      "detail": {
+        "kicker": "WORKFLOW ESCALATION",
+        "heading": "Autonomous Execution Paused at Spend Guardrail",
+        "statusLabel": "Escalated",
+        "termination": {
+          "title": "Human Finance Sign-Off Required",
+          "reason": "Workspace ws_prod_042 is eligible for Enterprise GPU tier (active MSA), but adding 4 H100 seats adds $6,400/month, exceeding the $2,500 autonomous cap. Approval ticket APR-7821 has been submitted.",
+          "rawCode": "ESCALATE_FINOPS_SPEND_CAP"
+        },
+        "fields": [
+          { "label": "Approval Ticket", "value": "APR-7821" },
+          { "label": "Assigned Group", "value": "finops-approvals" },
+          { "label": "SLA Target", "value": "2 hours (well before 22:00 UTC)" }
+        ]
+      }
+    },
+    {
+      "id": "ma-10",
+      "from": "orchestrator",
+      "to": "user",
+      "kind": "message",
+      "display": "inline",
+      "style": "emphasis",
+      "status": "ok",
+      "label": "I verified that workspace ws_prod_042 has an active Enterprise MSA, but adding 4 H100 seats increases monthly spend by $6,400 (above the $2,500 autonomous cap). I created FinOps approval request APR-7821 with your 22:00 UTC deadline (2-hour SLA) and will automatically apply the upgrade once approved.",
+      "timestamp": "2026-04-02T10:15:47.840Z",
+      "durationMs": 1120,
+      "timeline": {
+        "include": true,
+        "role": "right",
+        "speaker": "Orchestrator",
+        "body": "I verified that workspace ws_prod_042 has an active Enterprise MSA, but adding 4 H100 seats increases monthly spend by $6,400 (above the $2,500 autonomous cap). I created FinOps approval request APR-7821 with your 22:00 UTC deadline (2-hour SLA) and will automatically apply the upgrade once approved."
+      },
+      "detail": {
+        "kicker": "FINAL RESPONSE",
+        "heading": "Response Delivered to Workspace Admin",
+        "statusLabel": "Delivered",
+        "fields": [
+          { "label": "Action Taken", "value": "Created APR-7821 + preserved idempotent plan" },
+          { "label": "User Next Step", "value": "Wait for FinOps approval or reduce initial request to 1 seat ($1,600/mo)", "wide": true }
+        ]
+      }
+    },
+    {
+      "id": "ma-11",
+      "from": "orchestrator",
+      "to": "orchestrator",
+      "kind": "lifecycle",
+      "display": "dot",
+      "status": "muted",
+      "label": "Session checkpoint persisted (awaiting webhook APR-7821)",
+      "timestamp": "2026-04-02T10:15:47.910Z",
+      "durationMs": 12
+    }
+  ],
+  "issues": [
+    {
+      "id": "iss-ma-1",
+      "kind": "error",
+      "source": "apply_quota_upgrade",
+      "actor": "Tool API",
+      "message": "QUOTA_APPROVAL_REQUIRED: $6,400/mo exceeds $2,500 autonomous cap",
+      "eventId": "ma-06",
+      "timestamp": "2026-04-02T10:15:42.810Z",
+      "durationMs": 940
+    },
+    {
+      "id": "iss-ma-2",
+      "kind": "inefficiency",
+      "source": "Planner",
+      "actor": "Planner",
+      "message": "Attempted apply_quota_upgrade before computing spend delta locally against $2,500 policy cap",
+      "eventId": "ma-03",
+      "timestamp": "2026-04-02T10:15:40.620Z",
+      "durationMs": 1480
+    },
+    {
+      "id": "iss-ma-3",
+      "kind": "termination",
+      "source": "Orchestrator",
+      "actor": "Orchestrator",
+      "message": "Autonomous workflow halted cleanly for FinOps sign-off (APR-7821)",
+      "eventId": "ma-09",
+      "timestamp": "2026-04-02T10:15:45.220Z",
+      "durationMs": 45
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+name: Deploy Playground to GitHub Pages
+
+# Repository setup:
+# 1. Settings -> Pages -> Build and deployment -> Source = GitHub Actions
+# 2. Trigger manually via "Run workflow" below. Once the repository is public and
+#    Pages is enabled, you may also add `push: { branches: [main] }` under `on:`.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build browser-compatible ESM compiler
+        run: npm run build
+
+      - name: Assemble static site
+        run: |
+          mkdir -p _site
+          cp -r playground dist examples schemas _site/
+          cat > _site/index.html << 'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta http-equiv="refresh" content="0; url=./playground/" />
+              <title>Insightify Playground</title>
+            </head>
+            <body>
+              <p>Redirecting to <a href="./playground/">Insightify Playground</a>...</p>
+            </body>
+          </html>
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
