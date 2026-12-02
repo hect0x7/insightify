@@ -47,12 +47,20 @@
                 aria-label="Built-in examples"
                 data-i18n-aria="ariaExamplesNav"
               >
-                <option value="microservices-incident" data-i18n="exMicroservices">Microservices Incident</option>
-                <option value="multi-agent-workflow" data-i18n="exMultiAgent">Multi-Agent Workflow</option>
-                <option value="oauth-webhook-flow" data-i18n="exOauth">OAuth2 &amp; Webhooks</option>
-                <option value="cicd-pipeline-failure" data-i18n="exCicd">CI/CD Canary Rollback</option>
-                <option value="cache-fallback-zh" data-i18n="exCacheZh">Cache Fallback (中文)</option>
-                <option value="__minimal__" data-i18n="exMinimal">Minimal Starter</option>
+                <optgroup label="Built-in Examples" data-i18n-label="groupBuiltIn">
+                  <option value="microservices-incident" data-i18n="exMicroservices">Microservices Incident</option>
+                  <option value="multi-agent-workflow" data-i18n="exMultiAgent">Multi-Agent Workflow</option>
+                  <option value="oauth-webhook-flow" data-i18n="exOauth">OAuth2 &amp; Webhooks</option>
+                  <option value="cicd-pipeline-failure" data-i18n="exCicd">CI/CD Canary Rollback</option>
+                  <option value="cache-fallback-zh" data-i18n="exCacheZh">Cache Fallback (中文)</option>
+                  <option value="__minimal__" data-i18n="exMinimal">Minimal Starter</option>
+                </optgroup>
+                <optgroup label="Real-World Showcase" data-i18n-label="groupShowcase">
+                  <option value="jmcomic-crawler-python" data-i18n="exJmCrawler">JMComic-Crawler-Python</option>
+                  <option value="jmcomic-apk" data-i18n="exJmApk">JMComic-APK</option>
+                  <option value="jm-view-server" data-i18n="exJmView">jm-view-server</option>
+                  <option value="jmcomic-ai" data-i18n="exJmAi">jmcomic-ai</option>
+                </optgroup>
                 <option value="__custom__" id="example-custom-option" hidden></option>
               </select>
               <svg class="pg-select-caret" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -64,8 +72,8 @@
 
         <div class="pg-header-actions">
           <div class="pg-control-group" role="group" aria-label="Layout mode" data-i18n-aria="ariaLayoutMode">
-            <button type="button" id="btn-layout-split" class="pg-btn pg-btn-seg is-active" data-i18n="layoutSplit">Split</button>
-            <button type="button" id="btn-layout-preview" class="pg-btn pg-btn-seg" data-i18n="layoutPreview">Preview</button>
+            <button type="button" id="btn-layout-split" class="pg-btn pg-btn-seg" data-i18n="layoutSplit">Split</button>
+            <button type="button" id="btn-layout-preview" class="pg-btn pg-btn-seg is-active" data-i18n="layoutPreview">Preview</button>
           </div>
 
           <button type="button" id="btn-locale" class="pg-btn" title="Switch language" data-i18n-title="titleSwitchLocale">EN / 中文</button>
@@ -110,7 +118,7 @@
         </div>
       </header>
 
-      <main class="pg-workspace" id="workspace">
+      <main class="pg-workspace is-preview-only" id="workspace">
         <section class="pg-pane pg-editor-pane" id="editor-pane" aria-label="JSON Specification Editor" data-i18n-aria="ariaEditorPane">
           <div class="pg-pane-bar">
             <div class="pg-pane-title">

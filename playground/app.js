@@ -64,6 +64,10 @@ const EXAMPLE_FILES = {
   'oauth-webhook-flow': '../examples/oauth-webhook-flow.json',
   'cicd-pipeline-failure': '../examples/cicd-pipeline-failure.json',
   'cache-fallback-zh': '../examples/cache-fallback-zh.json',
+  'jmcomic-crawler-python': '../showcase/jmcomic-crawler-python.json',
+  'jmcomic-apk': '../showcase/jmcomic-apk.json',
+  'jm-view-server': '../showcase/jm-view-server.json',
+  'jmcomic-ai': '../showcase/jmcomic-ai.json',
 };
 
 const UI_STRINGS = {
@@ -74,12 +78,18 @@ const UI_STRINGS = {
     openTab: 'Open Tab',
     downloadHtml: 'Download HTML',
     examplesLabel: 'Examples',
+    groupBuiltIn: 'Built-in Examples',
+    groupShowcase: 'Real-World Showcase',
     exMicroservices: 'Microservices Incident',
     exMultiAgent: 'Multi-Agent Workflow',
     exOauth: 'OAuth2 & Webhooks',
     exCicd: 'CI/CD Canary Rollback',
     exCacheZh: 'Cache Fallback (中文)',
     exMinimal: 'Minimal Starter',
+    exJmCrawler: 'JMComic-Crawler-Python',
+    exJmApk: 'JMComic-APK',
+    exJmView: 'jm-view-server',
+    exJmAi: 'jmcomic-ai',
     githubRepo: 'GitHub',
     specJsonTitle: 'Spec JSON',
     openJson: 'Open',
@@ -134,12 +144,18 @@ const UI_STRINGS = {
     openTab: '新标签打开',
     downloadHtml: '下载 HTML',
     examplesLabel: '内置示例',
+    groupBuiltIn: '内置示例',
+    groupShowcase: '真实项目案例',
     exMicroservices: '微服务故障复盘',
     exMultiAgent: '多智能体协作',
     exOauth: 'OAuth2 与 Webhook',
     exCicd: 'CI/CD 金丝雀回滚',
     exCacheZh: '缓存回源（中文）',
     exMinimal: '极简入门模板',
+    exJmCrawler: 'JMComic-Crawler-Python',
+    exJmApk: 'JMComic-APK',
+    exJmView: 'jm-view-server',
+    exJmAi: 'jmcomic-ai',
     githubRepo: 'GitHub',
     specJsonTitle: '规范 JSON',
     openJson: '打开',
@@ -193,7 +209,7 @@ const state = {
   locale: loadStored(STORAGE_LOCALE_KEY, ['en', 'zh'], 'en'),
   theme: loadStored(STORAGE_THEME_KEY, ['auto', 'dark', 'light'], 'auto'),
   embedded: true,
-  layout: 'split',
+  layout: 'preview',
   activeExample: 'microservices-incident',
   lastSelectedExample: 'microservices-incident',
   activeFileName: 'microservices-incident.json',
@@ -316,6 +332,12 @@ function applyLocale() {
     const key = node.getAttribute('data-i18n-aria');
     if (key && typeof strings[key] === 'string') {
       node.setAttribute('aria-label', strings[key]);
+    }
+  });
+  document.querySelectorAll('[data-i18n-label]').forEach((node) => {
+    const key = node.getAttribute('data-i18n-label');
+    if (key && typeof strings[key] === 'string') {
+      node.setAttribute('label', strings[key]);
     }
   });
   applyTheme();
@@ -727,6 +749,12 @@ async function init() {
     els.statusBadge.textContent = t().statusInvalid;
     setEmptyState(t().emptyRuntimeTitle, t().emptyRuntimeBody);
     return;
+  }
+
+  const initialParam = new URLSearchParams(window.location.search).get('example');
+  if (initialParam && (initialParam === '__minimal__' || Object.prototype.hasOwnProperty.call(EXAMPLE_FILES, initialParam))) {
+    state.activeExample = initialParam;
+    state.lastSelectedExample = initialParam;
   }
 
   await loadExample(state.activeExample);

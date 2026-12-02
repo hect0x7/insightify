@@ -42,7 +42,7 @@ jobs:
       - name: Assemble static site
         run: |
           mkdir -p _site
-          cp -r playground dist examples schemas _site/
+          cp -r playground dist examples showcase schemas _site/
           cat > _site/index.html << 'EOF'
           <!DOCTYPE html>
           <html lang="en">
