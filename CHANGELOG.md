@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Added
 - **Visual Skins (`Clean` & `Studio`)**: Added `--skin clean|studio` CLI flag and `RenderOptions.skin` API option (`clean` default, `studio` blueprint grid), plus a unified Header `⚙ Settings` popover consolidating Style, Theme, and Language controls.
 
@@ -29,5 +31,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Static Browser Playground (`playground/`)**: GitHub Pages-ready single-bar embedded Playground with interactive JSON editor, live validator, drag-and-drop file loader, EN/中文 & theme toggles, live iframe preview, and standalone HTML download.
 - **CI & Pages Workflows (`.github/workflows/`)**: Cross-platform (`ubuntu-latest` + `windows-latest`, Node 20 & 22) build, `node --test`, example validation, and `npm pack --dry-run` tarball verification, plus automated GitHub Pages deployment for the playground.
 
-[Unreleased]: https://github.com/hect0x7/insightify/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hect0x7/insightify/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/hect0x7/insightify/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/hect0x7/insightify/releases/tag/v0.1.0

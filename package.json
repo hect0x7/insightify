@@ -1,6 +1,6 @@
 {
   "name": "@hect0x7/insightify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn system traces, API workflows, and AI agent runs into interactive, single-file HTML sequence diagrams — CLI, SDK & AI Agent Skill.",
   "license": "MIT",
   "author": "hect0x7",
